@@ -1,0 +1,198 @@
+/* ==========================================================================
+   MeowMemo — Artisanal Stationery Content Layer (Opaque Tactile Papers)
+   Inspired by: Hobonichi 3.7mm grid paper, curled pastel sticky notes in app.jpg
+   ========================================================================== */
+
+.paper-surface {
+  position: relative;
+  background-color: var(--paper-bg, var(--paper-cream));
+  color: var(--ink-primary);
+  transition: background-color 280ms var(--ease-snappy);
+}
+
+/* Paper Tone Variants */
+.paper-tone-cream {
+  --paper-bg: var(--paper-cream);
+  --paper-fold: var(--paper-cream-fold);
+  --paper-line: var(--paper-cream-line);
+}
+
+.paper-tone-butter {
+  --paper-bg: var(--paper-butter);
+  --paper-fold: var(--paper-butter-fold);
+  --paper-line: var(--paper-butter-line);
+}
+
+.paper-tone-sakura {
+  --paper-bg: var(--paper-sakura);
+  --paper-fold: var(--paper-sakura-fold);
+  --paper-line: var(--paper-sakura-line);
+}
+
+.paper-tone-sage {
+  --paper-bg: var(--paper-sage);
+  --paper-fold: var(--paper-sage-fold);
+  --paper-line: var(--paper-sage-line);
+}
+
+.paper-tone-mist {
+  --paper-bg: var(--paper-mist);
+  --paper-fold: var(--paper-mist-fold);
+  --paper-line: var(--paper-mist-line);
+}
+
+/* Fine Stationery Patterns */
+.paper-pattern-grid {
+  background-image:
+    linear-gradient(to right, var(--paper-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--paper-line) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: -1px -1px;
+}
+
+.paper-pattern-dot {
+  background-image: radial-gradient(circle, var(--paper-line) 1.35px, transparent 1.35px);
+  background-size: 22px 22px;
+  background-position: 8px 8px;
+}
+
+.paper-pattern-ruled {
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(100% - 1px),
+    var(--paper-line) calc(100% - 1px)
+  );
+  background-size: 100% 30px;
+  background-position: 0 10px;
+}
+
+.paper-pattern-plain {
+  background-image: none;
+}
+
+/* Subtle Archival Pulp Grain Overlay on Desk Backdrop */
+.desk-backdrop {
+  background:
+    radial-gradient(ellipse 68% 58% at 14% 12%, color-mix(in srgb, var(--surface-desk-accent) 62%, transparent), transparent 64%),
+    radial-gradient(ellipse 64% 56% at 88% 88%, color-mix(in srgb, var(--accent-soft) 72%, transparent), transparent 64%),
+    var(--surface-desk);
+}
+
+/* Signature Folded-Ear Corner (猫耳折角收藏 — inspired by Miminote + app.jpg curled notes) */
+.note-card {
+  position: relative;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    box-shadow 220ms var(--ease-snappy),
+    border-color 220ms var(--ease-snappy),
+    transform 220ms var(--ease-spring);
+}
+
+.note-card:hover {
+  box-shadow: var(--shadow-card-hover);
+  border-color: var(--border-strong);
+}
+
+.note-card.is-selected {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent-ring),
+    var(--shadow-card-hover);
+}
+
+/* When folded, top-right corner gets authentic folded paper chamfer */
+.note-card.is-folded {
+  border-top-right-radius: 4px;
+}
+
+.fold-corner-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+}
+
+.fold-corner-btn:focus-visible {
+  outline: 2.5px solid var(--border-focus);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+/* Artistic Sticky Board Mode (桌贴画廊 — inspired by floating pastel sticky notes in app.jpg) */
+.board-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(228px, 1fr));
+  gap: 16px;
+  padding: 6px 16px 28px;
+}
+
+.board-card {
+  min-height: 196px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 18px 18px 14px;
+}
+
+/* Subtle bottom-right paper lift shadow on board sticky notes */
+.board-card::after {
+  content: "";
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  width: 38%;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(68, 44, 30, 0.08);
+  filter: blur(6px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.board-card:hover::after {
+  opacity: 1;
+}
+
+/* Open Paper Sheet in Editor (Coil-Bound Notepad Aesthetic echoing app.jpg) */
+.editor-paper-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  min-height: calc(100vh - 120px);
+  margin: 0 auto 48px;
+  padding: 44px clamp(24px, 5vw, 56px) 72px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-paper-canvas);
+}
+
+.editor-paper-sheet.has-coil {
+  padding-top: 56px;
+}
+
+.editor-font-serif .editor-title-input,
+.editor-font-serif .editor-body-textarea,
+.editor-font-serif .markdown-preview {
+  font-family: var(--font-display);
+}
+
+.editor-font-mono .editor-body-textarea,
+.editor-font-mono .markdown-preview {
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+}

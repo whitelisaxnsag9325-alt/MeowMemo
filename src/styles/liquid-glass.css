@@ -1,0 +1,253 @@
+/* ==========================================================================
+   MeowMemo — Apple HIG Liquid Glass Functional Layer
+   STRICT LAYER DISCIPLINE (liquid-glass.md):
+   - ONLY applied to floating navigation & controls (sidebar, toolbar, tab bar,
+     sheets, popovers, command palette, toasts).
+   - NEVER applied to note cards, paper canvas, or list content!
+   ========================================================================== */
+
+.liquid-glass {
+  position: relative;
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 8px 28px var(--glass-edge-shadow),
+    inset 0 1px 0 var(--glass-specular);
+}
+
+.liquid-glass-heavy {
+  position: relative;
+  background: var(--glass-bg-heavy);
+  backdrop-filter: blur(32px) saturate(1.52);
+  -webkit-backdrop-filter: blur(32px) saturate(1.52);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--shadow-sheet),
+    inset 0 1px 0 var(--glass-specular);
+}
+
+.liquid-glass-pill {
+  position: relative;
+  background: var(--glass-bg-pill);
+  backdrop-filter: blur(22px) saturate(1.42);
+  -webkit-backdrop-filter: blur(22px) saturate(1.42);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    0 4px 16px var(--glass-edge-shadow),
+    inset 0 1px 0 var(--glass-specular);
+}
+
+/* Specular rim highlight along curved top edge */
+.liquid-glass::before,
+.liquid-glass-heavy::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    var(--glass-specular) 0%,
+    transparent 18%
+  );
+  opacity: 0.45;
+  z-index: 0;
+}
+
+.liquid-glass > *,
+.liquid-glass-heavy > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Scroll Edge Feather Effect (layout.md › Visual hierarchy & liquid-glass.md #6)
+   Softly feathers content as it scrolls underneath floating toolbars */
+.scroll-edge-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 12px 16px 14px;
+  pointer-events: none;
+}
+
+.scroll-edge-top::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  bottom: -14px;
+  background: linear-gradient(
+    180deg,
+    var(--surface-desk) 0%,
+    color-mix(in srgb, var(--surface-desk) 82%, transparent) 55%,
+    transparent 100%
+  );
+  pointer-events: none;
+  z-index: -1;
+}
+
+.scroll-edge-top > * {
+  pointer-events: auto;
+}
+
+/* Interactive glass control feedback */
+.glass-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color 160ms var(--ease-snappy),
+    color 160ms var(--ease-snappy),
+    transform 160ms var(--ease-spring),
+    border-color 160ms ease;
+}
+
+.glass-btn:hover:not(:disabled) {
+  background: var(--glass-hover);
+}
+
+.glass-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.glass-btn[aria-pressed="true"],
+.glass-btn.is-active {
+  background: var(--glass-active);
+  color: var(--accent);
+}
+
+.glass-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+/* Prominent Primary Action Button (buttons.md › Style: 1-2 per view max) */
+.btn-prominent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 8px 15px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: var(--accent-btn-bg, var(--accent));
+  color: var(--ink-on-accent);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+  cursor: pointer;
+  box-shadow:
+    0 4px 14px color-mix(in srgb, var(--accent-btn-bg, var(--accent)) 34%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  transition:
+    background-color 180ms var(--ease-snappy),
+    transform 180ms var(--ease-spring),
+    box-shadow 180ms var(--ease-snappy);
+}
+
+.btn-prominent:hover:not(:disabled) {
+  background: var(--accent-hover);
+  box-shadow:
+    0 6px 18px color-mix(in srgb, var(--accent-btn-bg, var(--accent)) 42%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+}
+
+.btn-prominent:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-content);
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 160ms var(--ease-spring);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-secondary);
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Destructive Role Button (buttons.md › Role: never primary-styled) */
+.btn-destructive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 15px;
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--signal-danger) 35%, transparent);
+  background: var(--signal-danger-soft);
+  color: var(--signal-danger);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 160ms var(--ease-spring);
+}
+
+.btn-destructive:hover {
+  background: var(--signal-danger);
+  color: #ffffff;
+}
+
+/* Reduced Transparency Fallback (liquid-glass.md › Review checklist #5) */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass,
+  .liquid-glass-heavy,
+  .liquid-glass-pill {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: var(--surface-elevated) !important;
+    border-color: var(--border-strong) !important;
+  }
+  .liquid-glass::before,
+  .liquid-glass-heavy::before {
+    display: none;
+  }
+}
+
+/* Touch Device Minimum 44x44pt Hit Regions (accessibility.md › Mobility) */
+@media (pointer: coarse), (max-width: 767px) {
+  .glass-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .btn-prominent,
+  .btn-secondary,
+  .btn-destructive {
+    min-height: 44px;
+  }
+}

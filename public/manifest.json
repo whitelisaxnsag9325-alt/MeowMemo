@@ -1,0 +1,24 @@
+{
+  "name": "喵喵备忘 MeowMemo",
+  "short_name": "喵喵备忘",
+  "description": "Notepad & Reminder — 温柔的手帐纸感记事与提醒空间",
+  "version": "1.0.0.0",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#FAF4EE",
+  "theme_color": "#FAF4EE",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/meowmemo-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

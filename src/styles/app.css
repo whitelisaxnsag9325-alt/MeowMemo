@@ -1,0 +1,1170 @@
+/* ==========================================================================
+   MeowMemo v1.0.0.0 — Application Layout, Responsive Size Classes & Craft
+   Grounded in: layout.md, sidebars.md, tab-bars.md, toolbars.md, accessibility.md
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 0.9375rem; /* 15px desktop body, comfortably above 13pt macOS minimum */
+  line-height: 1.6;
+  color: var(--ink-primary);
+  background-color: var(--surface-desk);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow: hidden;
+}
+
+/* Subtle macOS-style translucent scrollbars for Light & Dark modes */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 99px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-tertiary);
+}
+
+/* Global Accessible Focus Ring (accessibility.md › Speech & Keyboard) */
+:focus-visible {
+  outline: 2.5px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Skip Link for Keyboard / Screen Reader Navigation */
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 9999;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-btn-bg, var(--accent));
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: 16px;
+}
+
+/* ==========================================================================
+   Tri-Pane Adaptive Shell (Regular / Compact Size Classes)
+   ========================================================================== */
+
+.app-shell {
+  display: flex;
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  position: relative;
+}
+
+/* Pane 1: Floating Liquid Glass Sidebar */
+.sidebar-pane {
+  width: 262px;
+  flex-shrink: 0;
+  padding: 12px 0 12px 12px;
+  display: flex;
+  flex-direction: column;
+  z-index: 30;
+}
+
+.sidebar-surface {
+  flex: 1;
+  border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 14px 14px 12px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  transition: background-color 160ms ease;
+}
+
+.sidebar-brand-btn:hover {
+  background: var(--glass-hover);
+}
+
+.brand-icon-img {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  object-fit: cover;
+  box-shadow: 0 3px 10px rgba(74, 52, 38, 0.16);
+  flex-shrink: 0;
+}
+
+.brand-title-zh {
+  display: block;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+  line-height: 1.2;
+}
+
+.brand-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  color: var(--ink-tertiary);
+  margin-top: 2px;
+}
+
+.version-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 10px 16px;
+  scrollbar-width: thin;
+}
+
+.sidebar-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 10px 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--ink-tertiary);
+}
+
+.sidebar-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: color 150ms ease;
+}
+
+.sidebar-nav-item:hover:not(.is-active) {
+  background: var(--glass-hover);
+}
+
+.sidebar-nav-item.is-active {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.sidebar-active-pill {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-sm);
+  background: var(--glass-active);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  z-index: 0;
+}
+
+.sidebar-nav-item > *:not(.sidebar-active-pill) {
+  position: relative;
+  z-index: 1;
+}
+
+.sidebar-count {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-tertiary);
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.sidebar-count.is-alert {
+  background: var(--signal-bell-soft);
+  color: var(--signal-bell);
+}
+
+.sidebar-tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px 8px;
+}
+
+.tag-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-content);
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 160ms var(--ease-snappy);
+}
+
+.tag-filter-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.tag-filter-chip.is-active {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Pane 2: Note List / Board Pane */
+.list-pane {
+  width: 360px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-right: 1px solid var(--border-subtle);
+  position: relative;
+}
+
+.list-pane.is-board-expanded {
+  width: auto;
+  flex: 1;
+  border-right: none;
+}
+
+.list-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-lg);
+}
+
+.list-pane-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-capsule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.search-capsule input {
+  flex: 1 1 0%;
+  width: 0;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 0.85rem;
+  color: var(--ink-primary);
+  outline: none;
+}
+
+.search-capsule input::placeholder {
+  color: var(--ink-placeholder);
+}
+
+.kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-secondary);
+  color: var(--ink-tertiary);
+  font-size: 0.72rem;
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+
+.list-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 12px 28px;
+  scrollbar-width: thin;
+}
+
+.list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.note-list-card {
+  padding: 15px 16px 13px;
+}
+
+.note-card-title {
+  margin: 0 24px 6px 0;
+  font-size: 0.96875rem;
+  font-weight: 650;
+  line-height: 1.38;
+  color: var(--ink-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.note-card-excerpt {
+  margin: 0 0 10px;
+  font-size: 0.83rem;
+  line-height: 1.52;
+  color: var(--ink-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.note-card-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 0.75rem;
+  color: var(--ink-tertiary);
+}
+
+.card-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink-primary) 6%, transparent);
+  color: var(--ink-secondary);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.card-meta-pill.is-reminder {
+  background: var(--signal-bell-soft);
+  color: var(--signal-bell);
+  font-weight: 600;
+}
+
+.card-meta-pill.is-overdue {
+  background: var(--signal-danger-soft);
+  color: var(--signal-danger);
+  font-weight: 600;
+}
+
+.note-card-hover-actions {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transform: translateY(3px);
+  transition: opacity 150ms ease, transform 180ms var(--ease-spring);
+}
+
+.note-card:hover .note-card-hover-actions,
+.note-card:focus-within .note-card-hover-actions {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.mini-action-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-elevated);
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.mini-action-btn:hover {
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+  transform: scale(1.06);
+}
+
+.mini-action-btn.is-danger:hover {
+  color: var(--signal-danger);
+  background: var(--signal-danger-soft);
+  border-color: transparent;
+}
+
+/* Pane 3: Editor Canvas Pane */
+.editor-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+.editor-toolbar-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 820px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+  margin: 0 4px;
+}
+
+.editor-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 20px 64px;
+  scrollbar-width: thin;
+}
+
+.editor-meta-ribbon {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+  font-size: 0.8rem;
+  color: var(--ink-tertiary);
+}
+
+.editor-title-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-size: clamp(1.45rem, 2.3vw, 1.95rem);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--ink-primary);
+  outline: none;
+  padding: 4px 0 12px;
+  margin: 0;
+}
+
+.editor-title-input::placeholder {
+  color: var(--ink-placeholder);
+  font-weight: 600;
+}
+
+.editor-format-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 0 12px;
+  margin-bottom: 12px;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.editor-body-textarea {
+  width: 100%;
+  min-height: 220px;
+  border: none;
+  background: transparent;
+  font-size: 1rem;
+  line-height: 1.78;
+  color: var(--ink-primary);
+  resize: none;
+  outline: none;
+  padding: 4px 0;
+}
+
+.editor-body-textarea::placeholder {
+  color: var(--ink-placeholder);
+}
+
+/* Rendered Markdown Preview */
+.markdown-preview {
+  font-size: 1rem;
+  line-height: 1.8;
+  color: var(--ink-primary);
+  padding: 4px 0 12px;
+}
+
+.markdown-preview h1,
+.markdown-preview h2,
+.markdown-preview h3 {
+  margin: 1.1em 0 0.45em;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.markdown-preview h2 {
+  font-size: 1.32rem;
+}
+
+.markdown-preview h3 {
+  font-size: 1.12rem;
+}
+
+.markdown-preview p {
+  margin: 0.65em 0;
+}
+
+.markdown-preview blockquote {
+  margin: 0.9em 0;
+  padding: 10px 16px;
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--ink-secondary);
+  font-style: normal;
+}
+
+.markdown-preview code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink-primary) 8%, transparent);
+}
+
+.markdown-preview mark {
+  background: color-mix(in srgb, var(--signal-bell-fill) 34%, transparent);
+  color: inherit;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.markdown-preview ul,
+.markdown-preview ol {
+  padding-left: 1.4em;
+  margin: 0.6em 0;
+}
+
+.markdown-preview li {
+  margin: 0.3em 0;
+}
+
+.markdown-preview hr {
+  border: none;
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 1.4em 0;
+}
+
+/* Interactive Things-3-Inspired Checklist Block */
+.checklist-block {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.checklist-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.checklist-item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  transition: background-color 140ms ease;
+}
+
+.checklist-item-row:hover {
+  background: color-mix(in srgb, var(--ink-primary) 4%, transparent);
+}
+
+.check-box-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 2px solid var(--border-strong);
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition:
+    background-color 180ms var(--ease-snappy),
+    border-color 180ms var(--ease-snappy),
+    transform 180ms var(--ease-spring);
+}
+
+.check-box-btn.is-done {
+  background: var(--accent-btn-bg, var(--accent));
+  border-color: var(--accent-btn-bg, var(--accent));
+}
+
+.check-text-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 0.95rem;
+  color: var(--ink-primary);
+  outline: none;
+  padding: 2px 0;
+  transition: color 180ms ease;
+}
+
+.check-text-input.is-done {
+  color: var(--ink-tertiary);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+/* Tag Editor Row */
+.tags-editor-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.note-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.note-tag-pill button {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  opacity: 0.72;
+}
+
+.note-tag-pill button:hover {
+  opacity: 1;
+}
+
+.tag-add-input {
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  border-radius: var(--radius-pill);
+  padding: 4px 11px;
+  font-size: 0.8rem;
+  width: 120px;
+  outline: none;
+  color: var(--ink-primary);
+  transition: width 200ms var(--ease-spring), border-color 150ms ease;
+}
+
+.tag-add-input:focus {
+  width: 160px;
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+/* Segmented Control (Apple HIG Pill Track with Animated Thumb) */
+.segmented-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ink-primary) 7%, transparent);
+  gap: 2px;
+}
+
+.segmented-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 11px;
+  min-height: 28px;
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-pill);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  z-index: 1;
+  transition: color 150ms ease;
+}
+
+.segmented-option.is-active {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.segmented-thumb {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elevated);
+  box-shadow: 0 2px 8px rgba(58, 43, 36, 0.12);
+  z-index: -1;
+}
+
+/* Mood Calendar View (今日手帐 · 情绪日历) */
+.calendar-workspace {
+  flex: 1;
+  height: 100%;
+  overflow-y: auto;
+  padding: 20px clamp(16px, 4vw, 44px) 96px;
+}
+
+.calendar-container {
+  max-width: 960px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.9fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.calendar-card {
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-paper-canvas);
+  padding: 24px;
+}
+
+.calendar-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+  text-align: center;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-tertiary);
+}
+
+.calendar-days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 7px;
+}
+
+.calendar-day-cell {
+  aspect-ratio: 1;
+  min-height: 54px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  padding: 4px;
+  position: relative;
+  transition: all 160ms var(--ease-snappy);
+}
+
+.calendar-day-cell:hover:not(:disabled) {
+  background: var(--surface-secondary);
+}
+
+.calendar-day-cell.is-today {
+  border-color: var(--accent);
+}
+
+.calendar-day-cell.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.calendar-day-cell.is-other-month {
+  opacity: 0.34;
+}
+
+/* Modal Backdrop & Liquid Glass Sheets (sheets.md) */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 16, 12, 0.36);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.sheet-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: min(86dvh, 760px);
+  border-radius: var(--radius-xl);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sheet-modal.is-wide {
+  max-width: 660px;
+}
+
+.sheet-grabber {
+  display: none;
+  width: 38px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--border-strong);
+  margin: 10px auto 2px;
+  flex-shrink: 0;
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.sheet-body {
+  padding: 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+/* Popover Menu */
+.popover-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 264px;
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  z-index: 60;
+}
+
+/* Floating Undo Toast & Live Reminder Banner */
+.toast-container {
+  position: fixed;
+  bottom: calc(24px + var(--safe-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  pointer-events: none;
+}
+
+.undo-toast {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px 10px 18px;
+  border-radius: var(--radius-pill);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.reminder-banner-wrap {
+  position: fixed;
+  top: calc(16px + var(--safe-top));
+  right: 20px;
+  z-index: 130;
+  width: min(390px, calc(100vw - 32px));
+}
+
+.reminder-banner {
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Mobile Floating Liquid Glass Bottom Tab Bar (tab-bars.md › Phone iOS) */
+.mobile-tabbar-wrap {
+  display: none;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (Size Classes: Regular -> Medium -> Compact)
+   ========================================================================== */
+
+@media (max-width: 1120px) {
+  .list-pane {
+    width: 320px;
+  }
+  .calendar-container {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .desktop-sidebar-wrap,
+  .sidebar-pane.is-desktop {
+    display: none !important;
+  }
+  .list-pane {
+    width: 316px;
+  }
+}
+
+@media (max-width: 767px) {
+  body {
+    font-size: 1rem; /* 16-17pt comfortable iOS touch legibility */
+  }
+
+  .list-pane {
+    width: 100%;
+    border-right: none;
+    padding-bottom: 84px;
+  }
+
+  .list-pane.mobile-hidden,
+  .editor-pane.mobile-hidden {
+    display: none;
+  }
+
+  .editor-pane {
+    width: 100%;
+    padding-bottom: 0;
+  }
+
+  .editor-paper-sheet {
+    border-radius: var(--radius-lg);
+    padding: 36px 20px 88px;
+    min-height: calc(100dvh - 110px);
+  }
+
+  .sheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .sheet-modal {
+    max-width: 100%;
+    max-height: 90dvh;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    padding-bottom: var(--safe-bottom);
+  }
+
+  .sheet-grabber {
+    display: block;
+  }
+
+  .mobile-tabbar-wrap {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: calc(12px + var(--safe-bottom));
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  .mobile-tabbar {
+    pointer-events: auto;
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 5px;
+    border-radius: var(--radius-pill);
+  }
+
+  .mobile-tab-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 48px;
+    border: none;
+    background: transparent;
+    border-radius: var(--radius-pill);
+    color: var(--ink-secondary);
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    z-index: 1;
+  }
+
+  .mobile-tab-btn.is-active {
+    color: var(--accent);
+  }
+
+  .mobile-compose-fab {
+    pointer-events: auto;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    padding: 0;
+    flex-shrink: 0;
+  }
+
+  .toast-container {
+    bottom: calc(84px + var(--safe-bottom));
+  }
+}
+
+/* Reduced Motion Full Respect (motion.md & accessibility.md) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Clean Print Media Stylesheet — prints only the artisanal paper sheet */
+@media print {
+  .sidebar-pane,
+  .list-pane,
+  .scroll-edge-top,
+  .mobile-tabbar-wrap,
+  .editor-format-bar,
+  .toast-container,
+  .reminder-banner-wrap,
+  .sheet-backdrop {
+    display: none !important;
+  }
+  .app-shell,
+  .editor-pane,
+  .editor-scroll {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .editor-paper-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 20px !important;
+  }
+}

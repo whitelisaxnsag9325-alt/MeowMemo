@@ -1,0 +1,329 @@
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { BellOff, BellRing, Check, Clock, Repeat } from 'lucide-react';
+import { Note, REPEAT_LABELS, RepeatCadence } from '../types/memo';
+import { GoldenBellIcon } from './icons/MeowArtwork';
+
+interface ReminderSheetProps {
+  note: Note | null;
+  notificationsEnabled: boolean;
+  onEnableNotifications: () => Promise<boolean>;
+  onSaveReminder: (noteId: string, dueAt: number, repeat: RepeatCadence) => void;
+  onClearReminder: (noteId: string) => void;
+  onClose: () => void;
+}
+
+const CADENCES: RepeatCadence[] = ['none', 'daily', 'weekly', 'monthly'];
+
+function toLocalDateInput(ts: number): string {
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function toLocalTimeInput(ts: number): string {
+  const d = new Date(ts);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export const ReminderSheet: React.FC<ReminderSheetProps> = ({
+  note,
+  notificationsEnabled,
+  onEnableNotifications,
+  onSaveReminder,
+  onClearReminder,
+  onClose,
+}) => {
+  const defaultTs = note?.reminder?.dueAt ?? Date.now() + 30 * 60000;
+  const [dateStr, setDateStr] = useState(() => toLocalDateInput(defaultTs));
+  const [timeStr, setTimeStr] = useState(() => toLocalTimeInput(defaultTs));
+  const [repeat, setRepeat] = useState<RepeatCadence>(note?.reminder?.repeat ?? 'none');
+  const [notifyStatus, setNotifyStatus] = useState<string>('');
+
+  useEffect(() => {
+    if (!note) return;
+    const base = note.reminder?.dueAt ?? Date.now() + 30 * 60000;
+    setDateStr(toLocalDateInput(base));
+    setTimeStr(toLocalTimeInput(base));
+    setRepeat(note.reminder?.repeat ?? 'none');
+    setNotifyStatus('');
+  }, [note]);
+
+  useEffect(() => {
+    if (!note) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [note, onClose]);
+
+  const applyPreset = (targetDate: Date) => {
+    setDateStr(toLocalDateInput(targetDate.getTime()));
+    setTimeStr(toLocalTimeInput(targetDate.getTime()));
+  };
+
+  const presets = [
+    {
+      label: '15 分钟后',
+      compute: () => new Date(Date.now() + 15 * 60000),
+    },
+    {
+      label: '1 小时后',
+      compute: () => new Date(Date.now() + 60 * 60000),
+    },
+    {
+      label: '今晚 20:00',
+      compute: () => {
+        const d = new Date();
+        d.setHours(20, 0, 0, 0);
+        if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+        return d;
+      },
+    },
+    {
+      label: '明早 09:00',
+      compute: () => {
+        const d = new Date();
+        d.setDate(d.getDate() + 1);
+        d.setHours(9, 0, 0, 0);
+        return d;
+      },
+    },
+  ];
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!note) return;
+    const combined = new Date(`${dateStr}T${timeStr}:00`);
+    if (Number.isNaN(combined.getTime())) return;
+    onSaveReminder(note.id, combined.getTime(), repeat);
+    onClose();
+  };
+
+  return (
+    <AnimatePresence>
+      {note && (
+        <motion.div
+          className="sheet-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+        >
+          <motion.div
+            className="sheet-modal liquid-glass-heavy"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reminder-sheet-title"
+            initial={{ opacity: 0, y: 36, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 28, scale: 0.96 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet-grabber" aria-hidden="true" />
+            <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+              {/* Apple HIG Sheet Header: Cancel on Leading, Title Center, Prominent Save on Trailing */}
+              <div className="sheet-header">
+                <button type="button" className="glass-btn" onClick={onClose}>
+                  取消
+                </button>
+                <h2
+                  id="reminder-sheet-title"
+                  className="sheet-title"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}
+                >
+                  <span style={{ color: 'var(--signal-bell)', display: 'inline-flex' }}>
+                    <GoldenBellIcon size={19} ringing />
+                  </span>
+                  <span>设定铃铛提醒</span>
+                </h2>
+                <button
+                  type="submit"
+                  className="btn-prominent"
+                  style={{ minHeight: 32, padding: '6px 14px', fontSize: '0.84rem' }}
+                >
+                  <Check size={15} />
+                  <span>保存</span>
+                </button>
+              </div>
+
+              <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+                <div
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--surface-content)',
+                    border: '1px solid var(--border-subtle)',
+                    fontSize: '0.88rem',
+                    fontWeight: 600,
+                    color: 'var(--ink-primary)',
+                  }}
+                >
+                  {note.title || '无标题备忘'}
+                </div>
+
+                {/* Quick Presets (choices over typing per entering-data.md) */}
+                <div>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: 8 }}>
+                    快捷时间
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+                    {presets.map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        className="btn-secondary"
+                        style={{ justifyContent: 'flex-start', borderRadius: 'var(--radius-md)' }}
+                        onClick={() => applyPreset(p.compute())}
+                      >
+                        <Clock size={14} style={{ color: 'var(--signal-bell)' }} />
+                        <span>{p.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Custom Date & Time */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                    <span>日期</span>
+                    <input
+                      type="date"
+                      value={dateStr}
+                      onChange={(e) => setDateStr(e.target.value)}
+                      required
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-sm)',
+                        border: '1px solid var(--border-strong)',
+                        background: 'var(--surface-content)',
+                        fontSize: '0.9rem',
+                      }}
+                    />
+                  </label>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: '0.8rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>
+                    <span>时间</span>
+                    <input
+                      type="time"
+                      value={timeStr}
+                      onChange={(e) => setTimeStr(e.target.value)}
+                      required
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: 'var(--radius-sm)',
+                        border: '1px solid var(--border-strong)',
+                        background: 'var(--surface-content)',
+                        fontSize: '0.9rem',
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {/* Repeat Cadence */}
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      color: 'var(--ink-secondary)',
+                      marginBottom: 8,
+                    }}
+                  >
+                    <Repeat size={14} />
+                    <span>重复周期</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
+                    {CADENCES.map((c) => {
+                      const active = repeat === c;
+                      return (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setRepeat(c)}
+                          aria-pressed={active}
+                          style={{
+                            padding: '8px 6px',
+                            borderRadius: 'var(--radius-sm)',
+                            border: active
+                              ? '1.5px solid var(--accent)'
+                              : '1px solid var(--border-subtle)',
+                            background: active ? 'var(--accent-soft)' : 'var(--surface-content)',
+                            color: active ? 'var(--accent)' : 'var(--ink-primary)',
+                            fontSize: '0.8rem',
+                            fontWeight: active ? 650 : 500,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {REPEAT_LABELS[c]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Transparent In-Context Browser Notification Permission (Responsibility principle) */}
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: 'var(--radius-md)',
+                    background: 'var(--surface-secondary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                    <strong style={{ display: 'block', color: 'var(--ink-primary)', marginBottom: 2 }}>
+                      浏览器系统通知
+                    </strong>
+                    <span>仅在提醒到点时向你发出桌面提示，不会上传任何数据。</span>
+                    {notifyStatus && (
+                      <div style={{ color: 'var(--accent)', marginTop: 4, fontWeight: 500 }}>
+                        {notifyStatus}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ flexShrink: 0, fontSize: '0.78rem', minHeight: 32 }}
+                    onClick={async () => {
+                      const ok = await onEnableNotifications();
+                      setNotifyStatus(ok ? '已开启系统通知权限' : '当前浏览器未授予通知权限，将使用应用内铃铛横幅');
+                    }}
+                  >
+                    <BellRing size={14} />
+                    <span>{notificationsEnabled ? '已开启' : '开启'}</span>
+                  </button>
+                </div>
+
+                {note.reminder && (
+                  <button
+                    type="button"
+                    className="btn-destructive"
+                    style={{ alignSelf: 'flex-start' }}
+                    onClick={() => {
+                      onClearReminder(note.id);
+                      onClose();
+                    }}
+                  >
+                    <BellOff size={15} />
+                    <span>移除当前提醒</span>
+                  </button>
+                )}
+              </div>
+            </form>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};

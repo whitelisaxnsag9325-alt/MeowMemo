@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+.env*
+app.jpg
+微信图片_*.jpg
