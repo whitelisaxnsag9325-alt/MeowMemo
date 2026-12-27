@@ -78,6 +78,9 @@ export const NoteList: React.FC<NoteListProps> = ({
     if (!quickText.trim()) return;
     onQuickCapture(parsedQuick.cleanText || quickText.trim(), quickAsTodo, parsedQuick.dueAt);
     setQuickText('');
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
   };
 
   return (

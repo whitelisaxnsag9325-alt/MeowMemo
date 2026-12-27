@@ -67,7 +67,12 @@ body {
   background: var(--ink-tertiary);
 }
 
-:focus-visible {
+/* Show focus ring strictly for keyboard navigation — never sticky on touch/mouse taps */
+:focus {
+  outline: none;
+}
+
+:root[data-input="keyboard"] :focus-visible {
   outline: 2.5px solid var(--border-focus);
   outline-offset: 2px;
 }
@@ -318,8 +323,8 @@ select {
 }
 
 .quick-capture-card:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow-card-hover);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .quick-capture-input {
@@ -580,10 +585,12 @@ select {
   transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
 }
 
-.template-pill:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-soft);
+@media (hover: hover) and (pointer: fine) {
+  .template-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
 }
 
 /* Large Tactile Checklist Block (Things 3 comfort) */
@@ -636,8 +643,10 @@ select {
   transform: scale(0.9);
 }
 
-.check-box-btn:hover {
-  border-color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  .check-box-btn:hover {
+    border-color: var(--accent);
+  }
 }
 
 .check-box-btn.is-done {
@@ -774,8 +783,10 @@ select {
   transform: scale(0.94);
 }
 
-.calendar-day-cell:hover:not(:disabled) {
-  background: var(--surface-secondary);
+@media (hover: hover) and (pointer: fine) {
+  .calendar-day-cell:hover:not(:disabled) {
+    background: var(--surface-secondary);
+  }
 }
 
 .calendar-day-cell.is-today {

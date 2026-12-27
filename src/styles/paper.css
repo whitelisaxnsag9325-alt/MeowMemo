@@ -95,16 +95,27 @@
   transform: scale(0.992);
 }
 
-.note-card:hover {
-  box-shadow: var(--shadow-card-hover);
-  border-color: var(--border-strong);
+@media (hover: hover) and (pointer: fine) {
+  .note-card:hover {
+    box-shadow: var(--shadow-card-hover);
+    border-color: var(--border-strong);
+  }
 }
 
+/* Desktop split-pane active indicator: calm warm border + soft elevation (no sticky pink halo) */
 .note-card.is-selected {
-  border-color: var(--accent);
+  border-color: var(--border-strong);
   box-shadow:
-    0 0 0 2px var(--accent-ring),
+    inset 3.5px 0 0 var(--accent),
     var(--shadow-card-hover);
+}
+
+/* Mobile single-pane list: never keep a sticky selected border when returning to list */
+@media (max-width: 767px) {
+  .note-card.is-selected {
+    border-color: var(--border-subtle);
+    box-shadow: var(--shadow-card);
+  }
 }
 
 .note-card.is-folded {
@@ -128,7 +139,7 @@
   justify-content: flex-end;
 }
 
-.fold-corner-btn:focus-visible {
+:root[data-input="keyboard"] .fold-corner-btn:focus-visible {
   outline: 2.5px solid var(--border-focus);
   outline-offset: -2px;
   border-radius: 6px;

@@ -810,7 +810,12 @@ export default function App() {
                 setSettingsOpen(true);
                 showToast('请先在偏好设置中设定 4 位私密口令');
               }}
-              onMobileBack={() => setMobileEditorOpen(false)}
+              onMobileBack={() => {
+                if (document.activeElement instanceof HTMLElement) {
+                  document.activeElement.blur();
+                }
+                setMobileEditorOpen(false);
+              }}
               onToggleFocusMode={() => setFocusMode((v) => !v)}
               onUpdateNote={handleUpdateNote}
               onToggleFold={handleToggleFold}
