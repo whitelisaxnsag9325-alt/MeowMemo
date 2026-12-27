@@ -354,12 +354,12 @@ select {
   background: var(--surface-content);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-card);
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  contain: layout style;
+  transition: border-color 140ms ease;
 }
 
 .quick-capture-card:focus-within {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-card-hover);
+  border-color: var(--accent);
 }
 
 .quick-capture-input {
@@ -447,6 +447,8 @@ select {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  contain: layout style;
   padding: 2px 16px 32px;
 }
 
@@ -550,6 +552,8 @@ select {
 .editor-scroll {
   flex: 1;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  contain: layout style;
   padding: 8px 24px 64px;
 }
 
@@ -906,18 +910,17 @@ select {
   border-color: var(--accent);
 }
 
-/* Modal Backdrop & Liquid Glass Sheets */
+/* Modal Backdrop & Liquid Glass Sheets (Zero nested backdrop-filter for locked 120fps) */
 .sheet-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(24, 16, 12, 0.36);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background: rgba(16, 11, 8, 0.38);
   z-index: 100;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 20px;
+  will-change: opacity;
 }
 
 .sheet-modal {
@@ -928,6 +931,7 @@ select {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  will-change: transform, opacity;
 }
 
 .sheet-modal.is-wide {
@@ -963,7 +967,35 @@ select {
 .sheet-body {
   padding: 22px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   flex: 1;
+}
+
+/* Native 120fps iOS View Enter Keyframes (GPU transform + opacity only) */
+@keyframes iosViewSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes iosFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.ios-view-enter {
+  animation: iosFadeUp 200ms var(--ease-ios-sheet) both;
 }
 
 /* Popover Panel */
@@ -1066,6 +1098,7 @@ select {
 
   .editor-pane {
     width: 100%;
+    animation: iosViewSlideIn 220ms var(--ease-ios-sheet) both;
   }
 
   .editor-scroll {
@@ -1112,11 +1145,27 @@ select {
 
   .mobile-tabbar {
     pointer-events: auto;
+    position: relative;
     flex: 1;
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     padding: 5px;
     border-radius: var(--radius-pill);
+  }
+
+  .mobile-tab-indicator {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: 5px;
+    width: calc(25% - 2.5px);
+    border-radius: var(--radius-pill);
+    background: var(--glass-active);
+    border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+    z-index: 0;
+    pointer-events: none;
+    will-change: transform;
+    transition: transform 280ms var(--ease-ios-sheet);
   }
 
   .mobile-tab-btn {
@@ -1135,6 +1184,11 @@ select {
     font-weight: 600;
     cursor: pointer;
     z-index: 1;
+    transition: color 160ms ease, transform 90ms var(--ease-snappy);
+  }
+
+  .mobile-tab-btn:active {
+    transform: scale(0.94) translateZ(0);
   }
 
   .mobile-tab-btn.is-active {

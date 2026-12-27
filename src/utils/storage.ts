@@ -1,18 +1,41 @@
-import { APP_VERSION, AppSettings, Notebook, Note, RepeatCadence } from '../types/memo';
+import { APP_VERSION, AppSettings, Note, RepeatCadence, TodoItem } from '../types/memo';
 import {
-  createSeedNotebooks,
   createSeedNotes,
+  createSeedTodos,
   DEFAULT_SETTINGS,
   LEGACY_SEED_NOTE_IDS,
 } from '../data/seedData';
 
 const STORAGE_KEYS = {
   notes: 'meowmemo_notes_v1',
-  notebooks: 'meowmemo_notebooks_v1',
+  todos: 'meowmemo_todos_v1',
   settings: 'meowmemo_settings_v1',
   initialized: 'meowmemo_initialized_v1',
   emptySlateMigrated: 'meowmemo_empty_slate_v1004',
+  splitTodoMigrated: 'meowmemo_split_todo_v1007',
+  hasCreatedNote: 'meowmemo_has_created_v1',
 };
+
+export function loadHasCreatedNote(existingNotes: Note[]): boolean {
+  try {
+    if (localStorage.getItem(STORAGE_KEYS.hasCreatedNote) === '1') return true;
+    if (existingNotes.length > 0) {
+      localStorage.setItem(STORAGE_KEYS.hasCreatedNote, '1');
+      return true;
+    }
+    return false;
+  } catch {
+    return existingNotes.length > 0;
+  }
+}
+
+export function markHasCreatedNote(): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.hasCreatedNote, '1');
+  } catch {
+    // ignore
+  }
+}
 
 export function getNoteDisplayTitle(note: Note): string {
   if (note.title.trim()) return note.title.trim();
@@ -35,34 +58,35 @@ export function generateId(prefix = 'id'): string {
 
 export function loadInitialData(): {
   notes: Note[];
-  notebooks: Notebook[];
+  todos: TodoItem[];
   settings: AppSettings;
 } {
   try {
     const initialized = localStorage.getItem(STORAGE_KEYS.initialized);
     if (!initialized) {
       const notes = createSeedNotes();
-      const notebooks = createSeedNotebooks();
+      const todos = createSeedTodos();
       const settings = { ...DEFAULT_SETTINGS };
       saveNotes(notes);
-      saveNotebooks(notebooks);
+      saveTodos(todos);
       saveSettings(settings);
       localStorage.setItem(STORAGE_KEYS.initialized, APP_VERSION);
-      return { notes, notebooks, settings };
+      localStorage.setItem(STORAGE_KEYS.emptySlateMigrated, '1');
+      localStorage.setItem(STORAGE_KEYS.splitTodoMigrated, '1');
+      return { notes, todos, settings };
     }
 
     const rawNotes = localStorage.getItem(STORAGE_KEYS.notes);
-    const rawNotebooks = localStorage.getItem(STORAGE_KEYS.notebooks);
+    const rawTodos = localStorage.getItem(STORAGE_KEYS.todos);
     const rawSettings = localStorage.getItem(STORAGE_KEYS.settings);
 
-    const notebooks: Notebook[] = rawNotebooks ? JSON.parse(rawNotebooks) : createSeedNotebooks();
     let notes: Note[] = rawNotes ? JSON.parse(rawNotes) : [];
+    let todos: TodoItem[] = rawTodos ? JSON.parse(rawTodos) : [];
     let settings: AppSettings = rawSettings
       ? { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) }
       : { ...DEFAULT_SETTINGS };
 
-    // One-time clean migration (v1.0.0.4): remove old demo seed notes while preserving
-    // all user-created notes intact
+    // One-time clean migration (v1.0.0.4): remove old demo seed notes
     if (!localStorage.getItem(STORAGE_KEYS.emptySlateMigrated)) {
       notes = notes.filter((n) => !LEGACY_SEED_NOTE_IDS.has(n.id));
       settings = {
@@ -70,16 +94,52 @@ export function loadInitialData(): {
         showCoilBinding: false,
         defaultPaperPattern: 'plain',
       };
-      saveNotes(notes);
-      saveSettings(settings);
       localStorage.setItem(STORAGE_KEYS.emptySlateMigrated, '1');
     }
 
-    return { notes, notebooks, settings };
+    // One-time clean split migration (v1.0.0.7): cleanly separate legacy note checklists into standalone todos[]
+    if (!localStorage.getItem(STORAGE_KEYS.splitTodoMigrated)) {
+      const migratedTodos: TodoItem[] = [];
+      const cleanedNotes: Note[] = [];
+
+      for (const note of notes) {
+        const list = Array.isArray(note.checklist) ? note.checklist : [];
+        if (!note.trashedAt && list.length > 0) {
+          const isPureTodoNote = !note.content?.trim() && (!note.images || note.images.length === 0);
+          list.forEach((chk, idx) => {
+            if (!chk.text?.trim()) return;
+            migratedTodos.push({
+              id: generateId('todo'),
+              text: chk.text.trim(),
+              done: Boolean(chk.done),
+              reminder: idx === 0 && isPureTodoNote ? note.reminder : undefined,
+              createdAt: chk.createdAt || note.createdAt || Date.now(),
+              updatedAt: note.updatedAt || Date.now(),
+            });
+          });
+          if (!isPureTodoNote) {
+            cleanedNotes.push({ ...note, checklist: [] });
+          }
+        } else {
+          cleanedNotes.push({ ...note, checklist: [] });
+        }
+      }
+
+      if (migratedTodos.length > 0) {
+        todos = [...migratedTodos, ...todos];
+      }
+      notes = cleanedNotes;
+      saveNotes(notes);
+      saveTodos(todos);
+      saveSettings(settings);
+      localStorage.setItem(STORAGE_KEYS.splitTodoMigrated, '1');
+    }
+
+    return { notes, todos, settings };
   } catch {
     return {
       notes: createSeedNotes(),
-      notebooks: createSeedNotebooks(),
+      todos: createSeedTodos(),
       settings: { ...DEFAULT_SETTINGS },
     };
   }
@@ -89,13 +149,13 @@ export function saveNotes(notes: Note[]): void {
   try {
     localStorage.setItem(STORAGE_KEYS.notes, JSON.stringify(notes));
   } catch {
-    // Storage quota exceeded - silently handled by caller warning if needed
+    // Storage quota exceeded - silently handled
   }
 }
 
-export function saveNotebooks(notebooks: Notebook[]): void {
+export function saveTodos(todos: TodoItem[]): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.notebooks, JSON.stringify(notebooks));
+    localStorage.setItem(STORAGE_KEYS.todos, JSON.stringify(todos));
   } catch {
     // ignore
   }

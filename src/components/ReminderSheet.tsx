@@ -1,19 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { BellOff, BellRing, Check, Clock, Repeat } from 'lucide-react';
-import { Note, REPEAT_LABELS, RepeatCadence } from '../types/memo';
-import { getNoteDisplayTitle } from '../utils/storage';
+import { REPEAT_LABELS, ReminderTarget, RepeatCadence } from '../types/memo';
 import { GoldenBellIcon } from './icons/MeowArtwork';
 
 interface ReminderSheetProps {
-  note: Note | null;
+  target: ReminderTarget | null;
   snoozeMinutes: number;
   notificationsEnabled: boolean;
   onChangeSnoozeMinutes: (mins: number) => void;
   onEnableNotifications: () => Promise<boolean>;
-  onSaveReminder: (noteId: string, dueAt: number, repeat: RepeatCadence) => void;
-  onSnoozeTo: (noteId: string, targetTs: number, label: string) => void;
-  onClearReminder: (noteId: string) => void;
+  onSaveReminder: (kind: 'note' | 'todo', id: string, dueAt: number, repeat: RepeatCadence) => void;
+  onSnoozeTo: (kind: 'note' | 'todo', id: string, targetTs: number, label: string) => void;
+  onClearReminder: (kind: 'note' | 'todo', id: string) => void;
   onClose: () => void;
 }
 
@@ -34,7 +33,7 @@ function toLocalTimeInput(ts: number): string {
 }
 
 export const ReminderSheet: React.FC<ReminderSheetProps> = ({
-  note,
+  target,
   snoozeMinutes,
   notificationsEnabled,
   onChangeSnoozeMinutes,
@@ -44,29 +43,29 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
   onClearReminder,
   onClose,
 }) => {
-  const defaultTs = note?.reminder?.dueAt ?? Date.now() + 30 * 60000;
+  const defaultTs = target?.reminder?.dueAt ?? Date.now() + 30 * 60000;
   const [dateStr, setDateStr] = useState(() => toLocalDateInput(defaultTs));
   const [timeStr, setTimeStr] = useState(() => toLocalTimeInput(defaultTs));
-  const [repeat, setRepeat] = useState<RepeatCadence>(note?.reminder?.repeat ?? 'none');
+  const [repeat, setRepeat] = useState<RepeatCadence>(target?.reminder?.repeat ?? 'none');
   const [notifyStatus, setNotifyStatus] = useState<string>('');
 
   useEffect(() => {
-    if (!note) return;
-    const base = note.reminder?.dueAt ?? Date.now() + 30 * 60000;
+    if (!target) return;
+    const base = target.reminder?.dueAt ?? Date.now() + 30 * 60000;
     setDateStr(toLocalDateInput(base));
     setTimeStr(toLocalTimeInput(base));
-    setRepeat(note.reminder?.repeat ?? 'none');
+    setRepeat(target.reminder?.repeat ?? 'none');
     setNotifyStatus('');
-  }, [note]);
+  }, [target]);
 
   useEffect(() => {
-    if (!note) return;
+    if (!target) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [note, onClose]);
+  }, [target, onClose]);
 
   const applyPreset = (targetDate: Date) => {
     setDateStr(toLocalDateInput(targetDate.getTime()));
@@ -104,21 +103,22 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!note) return;
+    if (!target) return;
     const combined = new Date(`${dateStr}T${timeStr}:00`);
     if (Number.isNaN(combined.getTime())) return;
-    onSaveReminder(note.id, combined.getTime(), repeat);
+    onSaveReminder(target.kind, target.id, combined.getTime(), repeat);
     onClose();
   };
 
   return (
     <AnimatePresence>
-      {note && (
+      {target && (
         <motion.div
           className="sheet-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
           onClick={onClose}
         >
           <motion.div
@@ -126,10 +126,10 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
             role="dialog"
             aria-modal="true"
             aria-labelledby="reminder-sheet-title"
-            initial={{ opacity: 0, y: 36, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 28, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sheet-grabber" aria-hidden="true" />
@@ -160,7 +160,7 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
               </div>
 
               <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                {getNoteDisplayTitle(note) && (
+                {target.title && (
                   <div
                     style={{
                       padding: '10px 14px',
@@ -172,7 +172,7 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
                       color: 'var(--ink-primary)',
                     }}
                   >
-                    {getNoteDisplayTitle(note)}
+                    {target.title}
                   </div>
                 )}
 
@@ -296,14 +296,19 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
                       <Clock size={14} />
                       <span>默认稍后提醒时长</span>
                     </span>
-                    {note.reminder && !note.reminder.completed && (
+                    {target.reminder && !target.reminder.completed && (
                       <button
                         type="button"
                         className="card-meta-pill is-reminder"
                         style={{ cursor: 'pointer', fontSize: '0.76rem' }}
                         onClick={() => {
-                          const base = Math.max(Date.now(), note.reminder!.dueAt);
-                          onSnoozeTo(note.id, base + snoozeMinutes * 60000, `${snoozeMinutes} 分钟后`);
+                          const base = Math.max(Date.now(), target.reminder!.dueAt);
+                          onSnoozeTo(
+                            target.kind,
+                            target.id,
+                            base + snoozeMinutes * 60000,
+                            `${snoozeMinutes} 分钟后`
+                          );
                           onClose();
                         }}
                       >
@@ -378,13 +383,13 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
                   </button>
                 </div>
 
-                {note.reminder && (
+                {target.reminder && (
                   <button
                     type="button"
                     className="btn-destructive"
                     style={{ alignSelf: 'flex-start' }}
                     onClick={() => {
-                      onClearReminder(note.id);
+                      onClearReminder(target.kind, target.id);
                       onClose();
                     }}
                   >

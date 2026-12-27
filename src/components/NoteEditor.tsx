@@ -6,7 +6,6 @@ import {
   ClipboardCheck,
   Copy,
   ImagePlus,
-  ListChecks,
   Lock,
   Maximize2,
   Minimize2,
@@ -23,7 +22,6 @@ import {
   FontStyle,
   MOOD_META,
   MoodId,
-  Notebook,
   Note,
   PAPER_PATTERN_META,
   PAPER_TONE_META,
@@ -33,7 +31,6 @@ import {
 import { formatRelativeDate, formatReminderTime, generateId, hashPasscode } from '../utils/storage';
 import {
   CatMoodStamp,
-  CheckProgressRing,
   CoilBindingRings,
   FoldedCornerToggle,
   GoldenBellIcon,
@@ -43,7 +40,6 @@ import {
 interface NoteEditorProps {
   note: Note | null;
   isDraft?: boolean;
-  notebooks: Notebook[];
   focusMode: boolean;
   showCoilBinding: boolean;
   hasPasscode: boolean;
@@ -58,7 +54,6 @@ interface NoteEditorProps {
   onToggleFocusMode: () => void;
   onUpdateNote: (noteId: string, patch: Partial<Note>, recordUndo?: boolean) => void;
   onToggleFold: (noteId: string) => void;
-  onToggleCheckItem: (noteId: string, itemId: string) => void;
   onOpenReminder: (noteId: string) => void;
   onOpenExport: (noteId: string) => void;
   onDuplicateNote: (noteId: string) => void;
@@ -81,7 +76,6 @@ const FONTS: { id: FontStyle; label: string }[] = [
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
   isDraft = false,
-  notebooks,
   focusMode,
   showCoilBinding,
   hasPasscode,
@@ -96,7 +90,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onToggleFocusMode,
   onUpdateNote,
   onToggleFold,
-  onToggleCheckItem,
   onOpenReminder,
   onOpenExport,
   onDuplicateNote,
@@ -110,7 +103,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [morePopoverOpen, setMorePopoverOpen] = useState(false);
   const [moodPickerOpen, setMoodPickerOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
-  const [newCheckText, setNewCheckText] = useState('');
   const [copiedText, setCopiedText] = useState(false);
   const [pinAttempt, setPinAttempt] = useState('');
   const [pinError, setPinError] = useState('');
@@ -178,28 +170,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             src="./assets/icon-192.png"
             alt="喵喵备忘"
             style={{
-              width: 80,
-              height: 80,
-              borderRadius: 22,
+              width: 76,
+              height: 76,
+              borderRadius: 21,
               boxShadow: 'var(--shadow-card-hover)',
             }}
           />
-          <h2
-            style={{
-              margin: 0,
-              fontFamily: 'var(--font-display)',
-              fontSize: '1.45rem',
-              color: 'var(--ink-primary)',
-            }}
-          >
-            选择一页备忘，或开启崭新一页
-          </h2>
-          <p style={{ margin: 0, maxWidth: 340, fontSize: '0.94rem', color: 'var(--ink-secondary)' }}>
-            所有文字、待办清单与提醒都会自动保存在本地，随时随地安全可查。
-          </p>
           <button type="button" className="btn-prominent" onClick={onCreateNote}>
             <Plus size={18} strokeWidth={2.3} />
-            <span>新建一页备忘</span>
+            <span>新建备忘</span>
           </button>
         </div>
       </main>
@@ -208,13 +187,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const isTrashed = Boolean(note.trashedAt);
   const isLockedGate = Boolean(note.locked && !unlockedNoteIds.has(note.id));
-  const doneCount = note.checklist.filter((c) => c.done).length;
-  const totalCount = note.checklist.length;
   const hasDraftContent = Boolean(
-    note.title.trim() ||
-      note.content.trim() ||
-      note.checklist.length > 0 ||
-      (note.images && note.images.length > 0)
+    note.title.trim() || note.content.trim() || (note.images && note.images.length > 0)
   );
   const reminderInfo =
     note.reminder && !note.reminder.completed ? formatReminderTime(note.reminder.dueAt) : null;
@@ -223,47 +197,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const parts: string[] = [];
     if (note.title.trim()) parts.push(note.title.trim());
     if (note.content.trim()) parts.push(note.content.trim());
-    if (note.checklist.length > 0) {
-      parts.push(
-        note.checklist.map((item) => `${item.done ? '☑' : '☐'} ${item.text}`).join('\n')
-      );
-    }
     const plain = parts.join('\n\n');
     try {
       await navigator.clipboard.writeText(plain || '（空白备忘）');
       setCopiedText(true);
-      onNotify('已复制整洁纯文本，可直接粘贴发给微信好友');
+      onNotify('已复制纯文本');
       setTimeout(() => setCopiedText(false), 1800);
     } catch {
-      onNotify('当前环境限制自动复制，请手动选中文本复制');
+      onNotify('当前环境限制自动复制，请手动选中复制');
     }
-  };
-
-  const handleAddChecklistItem = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const text = newCheckText.trim();
-    if (!text) return;
-    onUpdateNote(note.id, {
-      checklist: [
-        ...note.checklist,
-        { id: generateId('chk'), text, done: false, createdAt: Date.now() },
-      ],
-    });
-    setNewCheckText('');
-  };
-
-  const handleUpdateCheckText = (itemId: string, text: string) => {
-    onUpdateNote(note.id, {
-      checklist: note.checklist.map((item) => (item.id === itemId ? { ...item, text } : item)),
-    });
-  };
-
-  const handleRemoveCheckItem = (itemId: string) => {
-    onUpdateNote(
-      note.id,
-      { checklist: note.checklist.filter((item) => item.id !== itemId) },
-      true
-    );
   };
 
   const handleAddTag = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -518,10 +460,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <AnimatePresence>
               {paperPopoverOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                  transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
                   className="popover-panel liquid-glass-heavy"
                   role="dialog"
                   aria-label="纸张与字体设置"
@@ -638,10 +580,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <AnimatePresence>
               {morePopoverOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: -6, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                  transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
                   className="popover-panel liquid-glass-heavy"
                   style={{ minWidth: 224, padding: 10 }}
                   role="menu"
@@ -700,13 +642,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       </div>
 
-      {/* Spacious Opaque Stationery Canvas */}
+      {/* Spacious Opaque Stationery Canvas (Zero JS spring jitter on open) */}
       <div className="editor-scroll">
-        <motion.div
-          key={note.id}
-          initial={{ opacity: 0, y: 12, scale: 0.992 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ type: 'spring', stiffness: 400, damping: 34, mass: 0.85 }}
+        <div
           className={`editor-paper-sheet paper-surface paper-tone-${note.paperTone} paper-pattern-${note.paperPattern} editor-font-${note.fontStyle} ${
             showCoilBinding ? 'has-coil' : ''
           }`}
@@ -787,35 +725,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             </div>
           ) : (
             <>
-              {/* Quiet Single-Line Metadata */}
+              {/* Quiet Single-Line Metadata (Zero category selector) */}
               <div className="editor-meta-ribbon">
                 <span className="tabular-nums">{formatRelativeDate(note.updatedAt)}</span>
-                <span aria-hidden="true">·</span>
-
-                <label style={{ display: 'inline-flex', alignItems: 'center' }}>
-                  <span className="skip-link">选择分类</span>
-                  <select
-                    value={note.notebookId}
-                    disabled={isTrashed}
-                    onChange={(e) => onUpdateNote(note.id, { notebookId: e.target.value })}
-                    aria-label="所属分类"
-                    style={{
-                      border: 'none',
-                      background: 'transparent',
-                      fontSize: '0.86rem',
-                      fontWeight: 600,
-                      color: 'var(--ink-secondary)',
-                      cursor: 'pointer',
-                      padding: '2px 4px',
-                    }}
-                  >
-                    {notebooks.map((nb) => (
-                      <option key={nb.id} value={nb.id}>
-                        {nb.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
 
                 {note.locked && (
                   <span className="card-meta-pill" style={{ color: 'var(--accent)' }}>
@@ -916,156 +828,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   ))}
                 </div>
               )}
-
-              {/* Spacious Tactile Checklist */}
-              <div className="checklist-block">
-                <div className="checklist-header">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <ListChecks size={19} style={{ color: 'var(--accent)' }} />
-                    <span style={{ fontSize: '0.96rem', fontWeight: 680, color: 'var(--ink-primary)' }}>
-                      待办清单
-                    </span>
-                    {totalCount > 0 && <CheckProgressRing done={doneCount} total={totalCount} size={18} />}
-                  </div>
-
-                  {doneCount > 0 && !isTrashed && (
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      style={{ minHeight: 36, padding: '5px 13px', fontSize: '0.82rem' }}
-                      onClick={() =>
-                        onUpdateNote(
-                          note.id,
-                          { checklist: note.checklist.filter((c) => !c.done) },
-                          true
-                        )
-                      }
-                    >
-                      清理已完成 ({doneCount})
-                    </button>
-                  )}
-                </div>
-
-                {totalCount > 0 && (
-                  <div
-                    style={{
-                      height: 5,
-                      borderRadius: 99,
-                      background: 'color-mix(in srgb, var(--ink-primary) 9%, transparent)',
-                      overflow: 'hidden',
-                      marginBottom: 14,
-                    }}
-                  >
-                    <motion.div
-                      initial={false}
-                      animate={{ width: `${(doneCount / totalCount) * 100}%` }}
-                      transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-                      style={{
-                        height: '100%',
-                        borderRadius: 99,
-                        background:
-                          doneCount === totalCount
-                            ? 'var(--signal-success)'
-                            : 'var(--accent-btn-bg, var(--accent))',
-                      }}
-                    />
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <AnimatePresence initial={false}>
-                    {note.checklist.map((item) => (
-                      <motion.div
-                        key={item.id}
-                        layout
-                        initial={{ opacity: 0, y: 6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, height: 0, overflow: 'hidden' }}
-                        transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                        className="checklist-item-row"
-                      >
-                        <button
-                          type="button"
-                          disabled={isTrashed}
-                          onClick={() => onToggleCheckItem(note.id, item.id)}
-                          className={`check-box-btn ${item.done ? 'is-done' : ''}`}
-                          role="checkbox"
-                          aria-checked={item.done}
-                          aria-label={item.done ? `取消完成 ${item.text}` : `标记完成 ${item.text}`}
-                        >
-                          <svg width="15" height="15" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-                            <motion.path
-                              d="M2.4 7.3L5.6 10.4L11.6 3.6"
-                              stroke="#FFFFFF"
-                              strokeWidth="2.3"
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              initial={false}
-                              animate={{ pathLength: item.done ? 1 : 0, opacity: item.done ? 1 : 0 }}
-                              transition={{ type: 'spring', stiffness: 520, damping: 32 }}
-                            />
-                          </svg>
-                        </button>
-
-                        <input
-                          type="text"
-                          readOnly={isTrashed}
-                          value={item.text}
-                          onChange={(e) => handleUpdateCheckText(item.id, e.target.value)}
-                          className={`check-text-input ${item.done ? 'is-done' : ''}`}
-                          aria-label="待办内容"
-                        />
-
-                        {!isTrashed && (
-                          <button
-                            type="button"
-                            className="glass-btn"
-                            style={{ minWidth: 36, minHeight: 36, padding: 6, color: 'var(--ink-tertiary)' }}
-                            onClick={() => handleRemoveCheckItem(item.id)}
-                            aria-label="删除此待办"
-                          >
-                            <X size={16} />
-                          </button>
-                        )}
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
-
-                {!isTrashed && (
-                  <form
-                    onSubmit={handleAddChecklistItem}
-                    style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, padding: '4px 10px' }}
-                  >
-                    <Plus size={19} style={{ color: 'var(--ink-tertiary)', flexShrink: 0 }} />
-                    <input
-                      id="add-checklist-input"
-                      type="text"
-                      value={newCheckText}
-                      onChange={(e) => setNewCheckText(e.target.value)}
-                      placeholder="添加一条待办，按回车快速加入…"
-                      aria-label="新增待办事项"
-                      style={{
-                        flex: 1,
-                        minHeight: 40,
-                        border: 'none',
-                        background: 'transparent',
-                        fontSize: '0.96rem',
-                        outline: 'none',
-                      }}
-                    />
-                    {newCheckText.trim() && (
-                      <button
-                        type="submit"
-                        className="btn-secondary"
-                        style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.86rem' }}
-                      >
-                        加入
-                      </button>
-                    )}
-                  </form>
-                )}
-              </div>
 
               {/* Quiet Bottom Accessories Row: Photo, Mood Stamp, Tags */}
               {!isTrashed && (
@@ -1184,7 +946,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               )}
             </>
           )}
-        </motion.div>
+        </div>
       </div>
 
       <style>{`

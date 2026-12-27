@@ -1,4 +1,4 @@
-import { AppSettings, Notebook, Note } from '../types/memo';
+import { AppSettings, Note, TodoItem } from '../types/memo';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   appearance: 'system',
@@ -21,16 +21,11 @@ export const LEGACY_SEED_NOTE_IDS = new Set([
   'note-cat-care',
 ]);
 
-export function createSeedNotebooks(): Notebook[] {
-  const now = Date.now();
-  return [
-    { id: 'nb-daily', name: '日常', icon: 'sparkles', createdAt: now - 4 },
-    { id: 'nb-todo', name: '清单', icon: 'check', createdAt: now - 3 },
-    { id: 'nb-diary', name: '随笔', icon: 'heart', createdAt: now - 2 },
-  ];
+// Start completely clean with zero initial/demo notes or todos
+export function createSeedNotes(): Note[] {
+  return [];
 }
 
-// Start completely clean with zero initial/demo notes
-export function createSeedNotes(): Note[] {
+export function createSeedTodos(): TodoItem[] {
   return [];
 }

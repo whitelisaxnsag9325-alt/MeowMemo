@@ -27,6 +27,7 @@ export const SWIPE_PHYSICS = {
 interface SwipeableNoteRowProps {
   disabled?: boolean;
   isOpen: boolean;
+  deleteAriaLabel?: string;
   onOpenChange: (open: boolean) => void;
   onDelete: () => void;
   onTap: () => void;
@@ -36,6 +37,7 @@ interface SwipeableNoteRowProps {
 export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
   disabled = false,
   isOpen,
+  deleteAriaLabel = '删除此项',
   onOpenChange,
   onDelete,
   onTap,
@@ -44,6 +46,7 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
   const shellRef = useRef<HTMLDivElement>(null);
   const fgRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const iconWrapRef = useRef<HTMLSpanElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
 
@@ -79,23 +82,35 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
   const applyVisuals = useCallback((x: number, armed: boolean) => {
     const fg = fgRef.current;
     const pill = pillRef.current;
+    const btn = btnRef.current;
     const iconWrap = iconWrapRef.current;
     const label = labelRef.current;
     if (!fg) return;
 
+    const moving = Math.abs(x) > 0.5 || phys.current.dragging;
+    fg.style.willChange = moving ? 'transform' : '';
     fg.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
 
     if (pill) {
       const exposed = Math.max(0, -x);
       const pillW = Math.max(0, exposed - SWIPE_PHYSICS.pillGap);
       const progress = Math.min(1, exposed / SWIPE_PHYSICS.revealWidth);
-      pill.style.width = `${pillW.toFixed(1)}px`;
+      const rowW = shellRef.current?.offsetWidth ?? 360;
+      const leftInset = Math.max(0, rowW - pillW);
+
+      // Pure GPU clip-path + translate3d — ZERO layout width reflow on every 120fps frame!
+      pill.style.clipPath = `inset(0 0 0 ${leftInset.toFixed(1)}px round 16px)`;
       pill.style.opacity = exposed > 2 ? `${Math.min(1, progress * 1.45).toFixed(3)}` : '0';
       pill.classList.toggle('is-armed', armed);
 
+      if (btn) {
+        const extraPull = Math.max(0, pillW - 76);
+        const shiftX = -(extraPull * 0.5);
+        btn.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
+      }
       if (iconWrap) {
-        const scale = armed ? 1.18 : 0.72 + 0.28 * progress;
-        iconWrap.style.transform = `scale(${scale.toFixed(3)})`;
+        const scale = armed ? 1.18 : 0.76 + 0.24 * progress;
+        iconWrap.style.transform = `scale(${scale.toFixed(3)}) translateZ(0)`;
       }
       if (label) {
         label.textContent = armed ? '松手删除' : '删除';
@@ -420,22 +435,25 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
       className="swipe-row-shell"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Elastic iOS Rounded Trailing Red Delete Pill */}
+      {/* Elastic iOS Rounded Trailing Red Delete Pill (100% GPU clip-path, 0 layout reflow) */}
       {!disabled && (
         <div
           ref={pillRef}
           className="swipe-row-action-well"
           style={{
-            width: isOpen ? SWIPE_PHYSICS.revealWidth - SWIPE_PHYSICS.pillGap : 0,
+            clipPath: isOpen
+              ? `inset(0 0 0 calc(100% - ${SWIPE_PHYSICS.revealWidth - SWIPE_PHYSICS.pillGap}px) round 16px)`
+              : 'inset(0 0 0 100% round 16px)',
             opacity: isOpen ? 1 : 0,
             pointerEvents: actionInteractive ? 'auto' : 'none',
           }}
         >
           <button
+            ref={btnRef}
             type="button"
             className="swipe-delete-btn"
             tabIndex={actionInteractive ? 0 : -1}
-            aria-label="删除此备忘"
+            aria-label={deleteAriaLabel}
             onClick={(e) => {
               e.stopPropagation();
               commitDelete(-900);

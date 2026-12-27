@@ -1,31 +1,30 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Clock, RotateCcw, Trash2, X } from 'lucide-react';
-import { Note } from '../types/memo';
-import { getNoteDisplayTitle } from '../utils/storage';
+import { ReminderTarget } from '../types/memo';
 import { GoldenBellIcon } from './icons/MeowArtwork';
 
 /* --------------------------------------------------------------------------
-   1. Live Due-Reminder Liquid Glass Notification Banner
+   1. Live Due-Reminder Liquid Glass Notification Banner (Notes & Todos)
    -------------------------------------------------------------------------- */
 export const DueReminderBanner: React.FC<{
-  note: Note | null;
+  target: ReminderTarget | null;
   defaultSnoozeMinutes: number;
-  onOpenNote: (noteId: string) => void;
-  onSnoozeTo: (noteId: string, targetTs: number, label: string) => void;
-  onComplete: (noteId: string) => void;
+  onOpenTarget: (target: ReminderTarget) => void;
+  onSnoozeTo: (kind: 'note' | 'todo', id: string, targetTs: number, label: string) => void;
+  onComplete: (kind: 'note' | 'todo', id: string) => void;
   onDismiss: () => void;
-}> = ({ note, defaultSnoozeMinutes, onOpenNote, onSnoozeTo, onComplete, onDismiss }) => {
+}> = ({ target, defaultSnoozeMinutes, onOpenTarget, onSnoozeTo, onComplete, onDismiss }) => {
   return (
     <div className="reminder-banner-wrap" aria-live="assertive">
       <AnimatePresence>
-        {note && (
+        {target && (
           <motion.div
-            key={note.id}
-            initial={{ opacity: 0, y: -24, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -18, scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+            key={`${target.kind}-${target.id}`}
+            initial={{ opacity: 0, y: -18 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -14 }}
+            transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
             className="reminder-banner liquid-glass-heavy"
             role="alert"
           >
@@ -52,7 +51,7 @@ export const DueReminderBanner: React.FC<{
                   </div>
                   <button
                     type="button"
-                    onClick={() => onOpenNote(note.id)}
+                    onClick={() => onOpenTarget(target)}
                     style={{
                       border: 'none',
                       background: 'transparent',
@@ -64,7 +63,7 @@ export const DueReminderBanner: React.FC<{
                       cursor: 'pointer',
                     }}
                   >
-                    {getNoteDisplayTitle(note)}
+                    {target.title}
                   </button>
                 </div>
               </div>
@@ -80,7 +79,8 @@ export const DueReminderBanner: React.FC<{
                 style={{ minHeight: 36, padding: '5px 12px', fontSize: '0.82rem' }}
                 onClick={() =>
                   onSnoozeTo(
-                    note.id,
+                    target.kind,
+                    target.id,
                     Date.now() + defaultSnoozeMinutes * 60000,
                     `${defaultSnoozeMinutes} 分钟后`
                   )
@@ -93,7 +93,7 @@ export const DueReminderBanner: React.FC<{
                 type="button"
                 className="btn-secondary"
                 style={{ minHeight: 36, padding: '5px 12px', fontSize: '0.82rem' }}
-                onClick={() => onSnoozeTo(note.id, Date.now() + 60 * 60000, '1 小时后')}
+                onClick={() => onSnoozeTo(target.kind, target.id, Date.now() + 60 * 60000, '1 小时后')}
               >
                 <span>1 小时后</span>
               </button>
@@ -101,7 +101,7 @@ export const DueReminderBanner: React.FC<{
                 type="button"
                 className="btn-prominent"
                 style={{ minHeight: 36, padding: '5px 14px', fontSize: '0.82rem' }}
-                onClick={() => onComplete(note.id)}
+                onClick={() => onComplete(target.kind, target.id)}
               >
                 <Check size={14} />
                 <span>完成</span>
@@ -129,10 +129,10 @@ export const UndoToast: React.FC<{
         {message && (
           <motion.div
             key={message}
-            initial={{ opacity: 0, y: 20, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 14, scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
             className="undo-toast liquid-glass-heavy"
           >
             <span>{message}</span>
@@ -200,6 +200,7 @@ export const DestructiveConfirmDialog: React.FC<{
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
           onClick={onCancel}
         >
           <motion.div
@@ -209,10 +210,10 @@ export const DestructiveConfirmDialog: React.FC<{
             aria-modal="true"
             aria-labelledby="confirm-alert-title"
             aria-describedby="confirm-alert-desc"
-            initial={{ opacity: 0, scale: 0.92, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.94, y: 10 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="confirm-alert-title" style={{ margin: '0 0 8px', fontSize: '1.05rem', fontWeight: 700 }}>

@@ -1,33 +1,41 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { CalendarHeart, CornerDownLeft, Plus, Search, X } from 'lucide-react';
-import { Note } from '../types/memo';
+import { CalendarHeart, CheckCircle2, CornerDownLeft, Plus, Search, X } from 'lucide-react';
+import { Note, TodoItem } from '../types/memo';
 import { formatRelativeDate, getNoteDisplayTitle } from '../utils/storage';
 import { CatMoodStamp, GoldenBellIcon } from './icons/MeowArtwork';
 
 interface CommandPaletteProps {
   open: boolean;
   notes: Note[];
+  todos: TodoItem[];
   onClose: () => void;
   onSelectNote: (noteId: string) => void;
+  onOpenTodos: () => void;
   onCreateNote: () => void;
   onOpenCalendar: () => void;
 }
 
-type SearchScope = 'all' | 'folded' | 'reminders' | 'checklist';
+type SearchScope = 'all' | 'notes' | 'todos' | 'folded';
 
 const SCOPES: { id: SearchScope; label: string }[] = [
-  { id: 'all', label: '全部备忘' },
-  { id: 'folded', label: '折角收藏' },
-  { id: 'reminders', label: '有提醒' },
-  { id: 'checklist', label: '含待办' },
+  { id: 'all', label: '全部' },
+  { id: 'notes', label: '备忘' },
+  { id: 'todos', label: '待办' },
+  { id: 'folded', label: '置顶' },
 ];
+
+type PaletteItem =
+  | { kind: 'note'; id: string; updatedAt: number; note: Note }
+  | { kind: 'todo'; id: string; updatedAt: number; todo: TodoItem };
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
   notes,
+  todos,
   onClose,
   onSelectNote,
+  onOpenTodos,
   onCreateNote,
   onOpenCalendar,
 }) => {
@@ -43,28 +51,32 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     }
   }, [open]);
 
-  const results = useMemo(() => {
+  const results = useMemo<PaletteItem[]>(() => {
     const q = query.trim().toLowerCase();
-    return notes
-      .filter((n) => !n.trashedAt)
-      .filter((n) => {
-        if (scope === 'folded' && !n.folded) return false;
-        if (scope === 'reminders' && !(n.reminder && !n.reminder.completed)) return false;
-        if (scope === 'checklist' && n.checklist.length === 0) return false;
-        if (!q) return true;
-        const hay = [
-          n.title,
-          n.locked ? '' : n.content,
-          ...n.tags,
-          ...n.checklist.map((c) => c.text),
-        ]
-          .join(' ')
-          .toLowerCase();
-        return hay.includes(q);
-      })
-      .sort((a, b) => Number(b.folded) - Number(a.folded) || b.updatedAt - a.updatedAt)
-      .slice(0, 12);
-  }, [notes, query, scope]);
+    const list: PaletteItem[] = [];
+
+    if (scope === 'all' || scope === 'notes' || scope === 'folded') {
+      for (const n of notes) {
+        if (n.trashedAt) continue;
+        if (scope === 'folded' && !n.folded) continue;
+        if (q) {
+          const hay = [n.title, n.locked ? '' : n.content, ...n.tags].join(' ').toLowerCase();
+          if (!hay.includes(q)) continue;
+        }
+        list.push({ kind: 'note', id: n.id, updatedAt: n.updatedAt, note: n });
+      }
+    }
+
+    if (scope === 'all' || scope === 'todos') {
+      for (const t of todos) {
+        if (q && !t.text.toLowerCase().includes(q)) continue;
+        list.push({ kind: 'todo', id: t.id, updatedAt: t.updatedAt, todo: t });
+      }
+    }
+
+    list.sort((a, b) => b.updatedAt - a.updatedAt);
+    return list.slice(0, 14);
+  }, [notes, todos, query, scope]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -86,13 +98,15 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         );
       } else if (e.key === 'Enter' && results[activeIndex]) {
         e.preventDefault();
-        onSelectNote(results[activeIndex].id);
+        const item = results[activeIndex];
+        if (item.kind === 'note') onSelectNote(item.id);
+        else onOpenTodos();
         onClose();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, results, activeIndex, onClose, onSelectNote]);
+  }, [open, results, activeIndex, onClose, onSelectNote, onOpenTodos]);
 
   return (
     <AnimatePresence>
@@ -103,20 +117,20 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
           onClick={onClose}
         >
           <motion.div
             className="sheet-modal is-wide liquid-glass-heavy"
             role="dialog"
             aria-modal="true"
-            aria-label="全局快速搜索与命令"
-            initial={{ opacity: 0, y: -18, scale: 0.97 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -14, scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+            aria-label="全局快速搜索"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.2, ease: [0.32, 0.72, 0, 1] }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Search Input Header */}
             <div
               style={{
                 display: 'flex',
@@ -132,7 +146,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜索标题、正文、待办事项或 #标签…"
+                placeholder="搜索备忘、待办或 #标签…"
                 aria-label="全局搜索关键词"
                 style={{
                   flex: 1,
@@ -148,7 +162,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
               </button>
             </div>
 
-            {/* Scope Bar (searching.md › Scope bars) */}
             <div
               style={{
                 display: 'flex',
@@ -199,30 +212,37 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                   }}
                 >
                   <CalendarHeart size={13} />
-                  <span>情绪日历</span>
+                  <span>手帐日历</span>
                 </button>
               </div>
             </div>
 
-            {/* Results List */}
             <div className="sheet-body" style={{ padding: '10px 12px 14px', maxHeight: 380 }}>
               {results.length === 0 ? (
-                <div style={{ padding: '36px 16px', textAlign: 'center', color: 'var(--ink-secondary)', fontSize: '0.88rem' }}>
-                  没有找到与「{query || '当前筛选'}」匹配的纸页。
+                <div
+                  style={{
+                    padding: '36px 16px',
+                    textAlign: 'center',
+                    color: 'var(--ink-tertiary)',
+                    fontSize: '0.88rem',
+                  }}
+                >
+                  无匹配结果
                 </div>
               ) : (
                 <div role="listbox" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  {results.map((note, idx) => {
+                  {results.map((item, idx) => {
                     const selected = idx === activeIndex;
                     return (
                       <button
-                        key={note.id}
+                        key={`${item.kind}-${item.id}`}
                         type="button"
                         role="option"
                         aria-selected={selected}
                         onMouseEnter={() => setActiveIndex(idx)}
                         onClick={() => {
-                          onSelectNote(note.id);
+                          if (item.kind === 'note') onSelectNote(item.id);
+                          else onOpenTodos();
                           onClose();
                         }}
                         style={{
@@ -250,9 +270,25 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
                             }}
                           >
-                            {getNoteDisplayTitle(note)}
+                            {item.kind === 'todo' && (
+                              <CheckCircle2
+                                size={14}
+                                style={{
+                                  color: item.todo.done ? 'var(--signal-success)' : 'var(--accent)',
+                                  flexShrink: 0,
+                                }}
+                              />
+                            )}
+                            <span>
+                              {item.kind === 'note'
+                                ? getNoteDisplayTitle(item.note)
+                                : item.todo.text}
+                            </span>
                           </div>
                           <div
                             style={{
@@ -264,20 +300,29 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                               marginTop: 2,
                             }}
                           >
-                            <span className="tabular-nums">{formatRelativeDate(note.updatedAt)}</span>
-                            {note.tags.slice(0, 3).map((t) => (
-                              <span key={t}>#{t}</span>
-                            ))}
+                            <span>{item.kind === 'todo' ? '待办' : '备忘'}</span>
+                            <span className="tabular-nums">
+                              {formatRelativeDate(item.updatedAt)}
+                            </span>
+                            {item.kind === 'note' &&
+                              item.note.tags.slice(0, 3).map((t) => <span key={t}>#{t}</span>)}
                           </div>
                         </div>
 
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                          {note.reminder && !note.reminder.completed && (
+                          {((item.kind === 'note' &&
+                            item.note.reminder &&
+                            !item.note.reminder.completed) ||
+                            (item.kind === 'todo' &&
+                              item.todo.reminder &&
+                              !item.todo.reminder.completed)) && (
                             <span style={{ color: 'var(--signal-bell)' }}>
                               <GoldenBellIcon size={15} />
                             </span>
                           )}
-                          {note.mood && <CatMoodStamp mood={note.mood} size={18} />}
+                          {item.kind === 'note' && item.note.mood && (
+                            <CatMoodStamp mood={item.note.mood} size={18} />
+                          )}
                           {selected && <CornerDownLeft size={14} style={{ color: 'var(--accent)' }} />}
                         </div>
                       </button>

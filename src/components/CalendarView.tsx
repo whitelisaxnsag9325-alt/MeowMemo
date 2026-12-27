@@ -110,9 +110,6 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             >
               手帐日历
             </h1>
-            <p className="calendar-subtitle">
-              按日期回看每天的记录与猫咪心情印章
-            </p>
           </div>
         </div>
 
@@ -319,7 +316,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 fontSize: '0.88rem',
               }}
             >
-              这一天还没有记录，点右上角「记这一天」随时补记。
+              当天暂无记录
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

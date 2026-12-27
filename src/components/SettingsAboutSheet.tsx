@@ -33,7 +33,7 @@ interface SettingsAboutSheetProps {
   open: boolean;
   settings: AppSettings;
   noteCount: number;
-  notebookCount: number;
+  todoCount: number;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onExportBackup: () => void;
   onCopyBackupJson: () => Promise<boolean>;
@@ -57,7 +57,7 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
   open,
   settings,
   noteCount,
-  notebookCount,
+  todoCount,
   onUpdateSettings,
   onExportBackup,
   onCopyBackupJson,
@@ -119,24 +119,52 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
         const reg = await navigator.serviceWorker.getRegistration('./');
         if (reg) {
           await reg.update();
+          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
         } else {
-          await navigator.serviceWorker.register('./sw.js', { scope: './' });
+          await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
         }
+      }
+      // Check if a newer release is already published online and hot-reload cleanly
+      try {
+        const res = await fetch(`./manifest.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const remote = (await res.json()) as { version?: string };
+          if (remote.version && remote.version !== APP_VERSION) {
+            if ('caches' in window) {
+              const keys = await caches.keys();
+              await Promise.all(
+                keys.filter((k) => k.startsWith('meowmemo-offline-')).map((k) => caches.delete(k))
+              );
+            }
+            window.dispatchEvent(new Event('meowmemo:flush'));
+            setImportNotice(`检测到新版本 v${remote.version}，正在自动刷新…`);
+            window.setTimeout(() => window.location.reload(), 300);
+            return;
+          }
+        }
+      } catch {
+        // Offline — continue refreshing local cache normally
       }
       if ('caches' in window) {
         const cache = await caches.open(`meowmemo-offline-v${APP_VERSION}`);
-        await cache.addAll([
-          './',
-          './index.html',
-          './manifest.json',
-          './favicon.png',
-          './assets/icon-192.png',
-          './assets/meowmemo-icon.png',
-          './assets/muse-cat.jpg',
-        ]);
+        await Promise.all(
+          [
+            './',
+            './index.html',
+            './manifest.json',
+            './favicon.png',
+            './assets/icon-192.png',
+            './assets/meowmemo-icon.png',
+            './assets/muse-cat.jpg',
+          ].map((url) =>
+            fetch(new Request(url, { cache: 'reload' }))
+              .then((r) => (r.ok ? cache.put(url, r) : undefined))
+              .catch(() => undefined)
+          )
+        );
         setOfflineCacheReady(true);
       }
-      setImportNotice(`离线缓存已更新至 v${APP_VERSION}，断网也可随时打开使用`);
+      setImportNotice(`已是最新版本 v${APP_VERSION}，离线缓存已更新`);
     } catch {
       setImportNotice('当前环境已启用本地存储，部署在 HTTPS 站点后即可完整离线缓存');
     } finally {
@@ -193,6 +221,7 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
+          transition={{ duration: 0.18, ease: 'easeOut' }}
           onClick={onClose}
         >
           <motion.div
@@ -200,10 +229,10 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
             role="dialog"
             aria-modal="true"
             aria-labelledby="settings-sheet-title"
-            initial={{ opacity: 0, y: 32, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 24, scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sheet-grabber" aria-hidden="true" />
@@ -265,7 +294,7 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
                       <span className="version-pill tabular-nums">v{APP_VERSION}</span>
                     </div>
                     <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginTop: 3 }}>
-                      {APP_TAGLINE} · 已珍藏 {noteCount} 页备忘 / {notebookCount} 个分类
+                      {APP_TAGLINE} · {noteCount} 页备忘 · {todoCount} 条待办
                     </div>
                   </div>
                 </div>

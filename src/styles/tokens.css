@@ -54,17 +54,17 @@
   --border-strong: rgba(94, 68, 54, 0.22);
   --border-focus: #C84B6E;
 
-  /* Liquid Glass Functional Layer Tokens (Light) */
-  --glass-bg: rgba(255, 250, 246, 0.72);
-  --glass-bg-heavy: rgba(255, 251, 247, 0.84);
-  --glass-bg-pill: rgba(255, 252, 249, 0.8);
-  --glass-border: rgba(255, 255, 255, 0.72);
-  --glass-edge-shadow: rgba(92, 65, 48, 0.11);
+  /* Liquid Glass Functional Layer Tokens (Light — Tuned for 120fps Apple GPU) */
+  --glass-bg: rgba(255, 250, 246, 0.78);
+  --glass-bg-heavy: rgba(255, 251, 247, 0.94);
+  --glass-bg-pill: rgba(255, 252, 249, 0.84);
+  --glass-border: rgba(255, 255, 255, 0.74);
+  --glass-edge-shadow: rgba(92, 65, 48, 0.1);
   --glass-specular: rgba(255, 255, 255, 0.92);
   --glass-hover: rgba(94, 68, 54, 0.065);
   --glass-active: rgba(200, 75, 110, 0.12);
-  --glass-blur: 26px;
-  --glass-saturate: 1.48;
+  --glass-blur: 18px;
+  --glass-saturate: 1.38;
 
   /* Paper Stock Tones (Opaque Content Layer — NEVER glass) */
   --paper-cream: #FFFDF9;
@@ -107,9 +107,10 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
-  /* Motion Timing Fallbacks */
+  /* Apple UIKit Native Motion Curves (120fps ProMotion GPU Compositor) */
+  --ease-ios-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-snappy: cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 /* Text Scale Settings (Dynamic Type parity on web) */
@@ -161,9 +162,9 @@
     --border-strong: rgba(245, 232, 222, 0.22);
     --border-focus: #F07C9C;
 
-    --glass-bg: rgba(36, 29, 26, 0.72);
-    --glass-bg-heavy: rgba(42, 34, 30, 0.86);
-    --glass-bg-pill: rgba(48, 39, 35, 0.82);
+    --glass-bg: rgba(36, 29, 26, 0.8);
+    --glass-bg-heavy: rgba(39, 31, 28, 0.94);
+    --glass-bg-pill: rgba(48, 39, 35, 0.86);
     --glass-border: rgba(255, 240, 230, 0.14);
     --glass-edge-shadow: rgba(0, 0, 0, 0.36);
     --glass-specular: rgba(255, 245, 238, 0.24);
@@ -237,9 +238,9 @@
   --border-strong: rgba(245, 232, 222, 0.22);
   --border-focus: #F07C9C;
 
-  --glass-bg: rgba(36, 29, 26, 0.72);
-  --glass-bg-heavy: rgba(42, 34, 30, 0.86);
-  --glass-bg-pill: rgba(48, 39, 35, 0.82);
+  --glass-bg: rgba(36, 29, 26, 0.8);
+  --glass-bg-heavy: rgba(39, 31, 28, 0.94);
+  --glass-bg-pill: rgba(48, 39, 35, 0.86);
   --glass-border: rgba(255, 240, 230, 0.14);
   --glass-edge-shadow: rgba(0, 0, 0, 0.36);
   --glass-specular: rgba(255, 245, 238, 0.24);

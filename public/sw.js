@@ -1,5 +1,5 @@
-/* MeowMemo Offline Service Worker — v1.0.0.6 */
-const CACHE_NAME = 'meowmemo-offline-v1.0.0.6';
+/* MeowMemo Offline Service Worker — v1.0.0.7 */
+const CACHE_NAME = 'meowmemo-offline-v1.0.0.7';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -14,7 +14,15 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then((cache) =>
+        Promise.all(
+          CORE_ASSETS.map((url) =>
+            fetch(new Request(url, { cache: 'reload' }))
+              .then((res) => (res && res.ok ? cache.put(url, res) : undefined))
+              .catch(() => undefined)
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -47,10 +55,26 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Navigation requests: network-first with instant offline fallback to cached shell
+  // Always bypass SW cache for version-check manifest requests (?t=...) or network-first manifest
+  if (url.pathname.endsWith('/manifest.json')) {
+    event.respondWith(
+      fetch(new Request(req.url, { cache: 'no-store' }))
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./manifest.json', copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match('./manifest.json'))
+    );
+    return;
+  }
+
+  // Navigation requests: network-first bypassing HTTP max-age cache so iOS Home-Screen PWA auto-updates
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(new Request(req.url, { cache: 'no-cache' }))
         .then((res) => {
           if (res && res.ok) {
             const copy = res.clone();
@@ -63,7 +87,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static JS/CSS/images: cache-first with background refresh & automatic runtime caching
+  // Static JS/CSS/images: cache-first (Vite bundles are content-hashed) with background refresh
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchAndCache = fetch(req)

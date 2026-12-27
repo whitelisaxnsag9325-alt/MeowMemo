@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.0.6';
+export const APP_VERSION = '1.0.0.7';
 export const APP_NAME_ZH = '喵喵备忘';
 export const APP_NAME_EN = 'MeowMemo';
 export const APP_TAGLINE = 'Notepad & Reminder';
@@ -8,7 +8,7 @@ export type PaperPattern = 'grid' | 'dot' | 'ruled' | 'plain';
 export type FontStyle = 'sans' | 'serif' | 'mono';
 export type MoodId = 'cozy' | 'joy' | 'focus' | 'dreamy' | 'grateful' | 'blue';
 export type RepeatCadence = 'none' | 'daily' | 'weekly' | 'monthly';
-export type NavSection = 'all' | 'folded' | 'reminders' | 'calendar' | 'trash' | 'notebook';
+export type NavSection = 'all' | 'folded' | 'reminders' | 'calendar' | 'trash';
 export type ViewMode = 'list' | 'board';
 export type SortOrder = 'updated' | 'created' | 'title';
 export type AppearanceMode = 'system' | 'light' | 'dark';
@@ -35,12 +35,28 @@ export interface ReminderConfig {
   completed?: boolean;
 }
 
+export interface TodoItem {
+  id: string;
+  text: string;
+  done: boolean;
+  reminder?: ReminderConfig;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface ReminderTarget {
+  kind: 'note' | 'todo';
+  id: string;
+  title: string;
+  reminder?: ReminderConfig;
+}
+
 export interface Note {
   id: string;
   title: string;
   content: string;
   checklist: ChecklistItem[];
-  notebookId: string;
+  notebookId?: string;
   tags: string[];
   folded: boolean;
   paperTone: PaperTone;
@@ -53,13 +69,6 @@ export interface Note {
   createdAt: number;
   updatedAt: number;
   trashedAt?: number;
-}
-
-export interface Notebook {
-  id: string;
-  name: string;
-  icon: 'sparkles' | 'check' | 'heart' | 'book' | 'folder' | 'paw';
-  createdAt: number;
 }
 
 export interface AppSettings {
@@ -80,7 +89,8 @@ export interface AppSettings {
 export interface UndoEntry {
   id: string;
   label: string;
-  snapshot: Note[];
+  notesSnapshot: Note[];
+  todosSnapshot: TodoItem[];
   selectedNoteId: string | null;
 }
 

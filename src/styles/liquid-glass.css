@@ -11,30 +11,35 @@
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   border: 1px solid var(--glass-border);
   box-shadow:
-    0 8px 28px var(--glass-edge-shadow),
+    0 6px 22px var(--glass-edge-shadow),
     inset 0 1px 0 var(--glass-specular);
+  transform: translateZ(0);
+  contain: layout style;
 }
 
 .liquid-glass-heavy {
   position: relative;
   background: var(--glass-bg-heavy);
-  backdrop-filter: blur(32px) saturate(1.52);
-  -webkit-backdrop-filter: blur(32px) saturate(1.52);
+  backdrop-filter: blur(14px) saturate(1.26);
+  -webkit-backdrop-filter: blur(14px) saturate(1.26);
   border: 1px solid var(--glass-border);
   box-shadow:
     var(--shadow-sheet),
     inset 0 1px 0 var(--glass-specular);
+  transform: translateZ(0);
 }
 
 .liquid-glass-pill {
   position: relative;
   background: var(--glass-bg-pill);
-  backdrop-filter: blur(22px) saturate(1.42);
-  -webkit-backdrop-filter: blur(22px) saturate(1.42);
+  backdrop-filter: blur(16px) saturate(1.32);
+  -webkit-backdrop-filter: blur(16px) saturate(1.32);
   border: 1px solid var(--glass-border);
   box-shadow:
-    0 4px 14px var(--glass-edge-shadow),
+    0 4px 12px var(--glass-edge-shadow),
     inset 0 1px 0 var(--glass-specular);
+  transform: translateZ(0);
+  contain: layout style;
 }
 
 .liquid-glass::before,
@@ -104,9 +109,9 @@
   cursor: pointer;
   user-select: none;
   transition:
+    transform 100ms var(--ease-snappy),
     background-color 100ms ease,
-    color 100ms ease,
-    border-color 100ms ease;
+    color 100ms ease;
 }
 
 .glass-btn:hover:not(:disabled) {
@@ -114,7 +119,7 @@
 }
 
 .glass-btn:active:not(:disabled) {
-  transform: scale(0.96);
+  transform: scale(0.955) translateZ(0);
 }
 
 .glass-btn[aria-pressed="true"],
@@ -150,19 +155,16 @@
     0 5px 16px color-mix(in srgb, var(--accent-btn-bg, var(--accent)) 32%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.3);
   transition:
-    background-color 110ms ease,
-    box-shadow 110ms ease;
+    transform 100ms var(--ease-snappy),
+    background-color 110ms ease;
 }
 
 .btn-prominent:hover:not(:disabled) {
   background: var(--accent-hover);
-  box-shadow:
-    0 7px 20px color-mix(in srgb, var(--accent-btn-bg, var(--accent)) 40%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
 .btn-prominent:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.965) translateZ(0);
 }
 
 .btn-secondary {
