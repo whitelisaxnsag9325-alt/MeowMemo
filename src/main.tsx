@@ -13,7 +13,13 @@ if (typeof document !== 'undefined') {
   // Distinguish keyboard vs pointer/touch modality so keyboard Tab gets crisp focus rings
   // while mouse/touch taps NEVER leave sticky pink focus borders on cards or buttons
   const setKeyboardMode = (e: KeyboardEvent) => {
-    if (e.key === 'Tab' || e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (
+      e.key === 'Tab' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight'
+    ) {
       document.documentElement.dataset.input = 'keyboard';
     }
   };
@@ -23,6 +29,15 @@ if (typeof document !== 'undefined') {
   window.addEventListener('keydown', setKeyboardMode, { passive: true });
   window.addEventListener('pointerdown', clearKeyboardMode, { passive: true });
   window.addEventListener('touchstart', clearKeyboardMode, { passive: true });
+}
+
+// Register offline-first PWA Service Worker (works on GitHub Pages HTTPS & localhost preview)
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+      // Ignore if running in an environment where SW registration is blocked
+    });
+  });
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

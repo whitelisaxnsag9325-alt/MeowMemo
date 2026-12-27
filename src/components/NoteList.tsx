@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Check,
   CheckSquare,
   FileText,
   Lock,
@@ -8,7 +9,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Send,
   Sparkles,
   Trash2,
   X,
@@ -17,6 +17,7 @@ import { NavSection, Note } from '../types/memo';
 import { formatRelativeDate, formatReminderTime } from '../utils/storage';
 import { parseQuickCapture } from '../utils/quickParse';
 import { CheckProgressRing, FoldedCornerToggle, GoldenBellIcon } from './icons/MeowArtwork';
+import { SwipeableNoteRow } from './SwipeableNoteRow';
 
 interface NoteListProps {
   title: string;
@@ -31,6 +32,7 @@ interface NoteListProps {
   onCreateNote: () => void;
   onQuickCapture: (text: string, asChecklist: boolean, dueAt?: number) => void;
   onToggleFold: (id: string) => void;
+  onTrashNote: (id: string) => void;
   onRestoreNote: (id: string) => void;
   onPermanentDeleteNote: (id: string) => void;
   onEmptyTrash: () => void;
@@ -62,6 +64,7 @@ export const NoteList: React.FC<NoteListProps> = ({
   onCreateNote,
   onQuickCapture,
   onToggleFold,
+  onTrashNote,
   onRestoreNote,
   onPermanentDeleteNote,
   onEmptyTrash,
@@ -69,6 +72,7 @@ export const NoteList: React.FC<NoteListProps> = ({
 }) => {
   const [quickText, setQuickText] = useState('');
   const [quickAsTodo, setQuickAsTodo] = useState(false);
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
 
   const parsedQuick = useMemo(() => parseQuickCapture(quickText), [quickText]);
   const isTrash = section === 'trash';
@@ -214,6 +218,7 @@ export const NoteList: React.FC<NoteListProps> = ({
               type="submit"
               className="btn-prominent"
               disabled={!quickText.trim()}
+              aria-label="确认新建速记"
               style={{
                 minHeight: 38,
                 padding: '6px 15px',
@@ -221,15 +226,20 @@ export const NoteList: React.FC<NoteListProps> = ({
                 opacity: quickText.trim() ? 1 : 0.48,
               }}
             >
-              <Send size={15} />
-              <span>记下来</span>
+              <Check size={17} strokeWidth={2.5} />
+              <span>新建</span>
             </button>
           </div>
         </form>
       )}
 
-      {/* Calm, Uncluttered Tactile Note Cards (No grid lines or hover icon soup!) */}
-      <div className="list-scroll">
+      {/* Calm, Uncluttered Tactile Note Cards with Apple HIG Swipe-to-Delete */}
+      <div
+        className="list-scroll"
+        onScroll={() => {
+          if (openSwipeId) setOpenSwipeId(null);
+        }}
+      >
         {notes.length === 0 ? (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -300,22 +310,34 @@ export const NoteList: React.FC<NoteListProps> = ({
                   (totalCount > 0 ? note.checklist.map((c) => c.text).slice(0, 2).join(' · ') : '');
 
               return (
-                <article
+                <SwipeableNoteRow
                   key={note.id}
-                  onClick={() => onSelectNote(note.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelectNote(note.id);
-                    }
+                  disabled={isTrash}
+                  isOpen={openSwipeId === note.id}
+                  onOpenChange={(open) => setOpenSwipeId(open ? note.id : null)}
+                  onDelete={() => {
+                    setOpenSwipeId(null);
+                    onTrashNote(note.id);
                   }}
-                  tabIndex={0}
-                  role="button"
-                  aria-pressed={isSelected}
-                  className={`note-card note-list-card paper-surface paper-tone-${note.paperTone} ${
-                    isSelected ? 'is-selected' : ''
-                  } ${note.folded ? 'is-folded' : ''}`}
+                  onTap={() => {
+                    setOpenSwipeId(null);
+                    onSelectNote(note.id);
+                  }}
                 >
+                  <article
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onSelectNote(note.id);
+                      }
+                    }}
+                    tabIndex={0}
+                    role="button"
+                    aria-pressed={isSelected}
+                    className={`note-card note-list-card paper-surface paper-tone-${note.paperTone} ${
+                      isSelected ? 'is-selected' : ''
+                    } ${note.folded ? 'is-folded' : ''}`}
+                  >
                     {!isTrash && (
                       <FoldedCornerToggle
                         folded={note.folded}
@@ -390,8 +412,9 @@ export const NoteList: React.FC<NoteListProps> = ({
                       </div>
                     )}
                   </article>
-                );
-              })}
+                </SwipeableNoteRow>
+              );
+            })}
           </div>
         )}
       </div>

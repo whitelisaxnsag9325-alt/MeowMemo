@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Folder,
   FolderPlus,
+  HardDrive,
   Heart,
   Layers,
   Plus,
@@ -317,8 +318,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
             })}
           </div>
 
-          {/* Quiet Trash Link */}
-          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border-subtle)' }}>
+          {/* Quiet Trash & Backup Shortcuts */}
+          <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <button
+              type="button"
+              className="sidebar-nav-item"
+              onClick={() => {
+                onOpenSettings();
+                if (isDrawer && onCloseDrawer) onCloseDrawer();
+              }}
+            >
+              <HardDrive size={18} strokeWidth={1.85} aria-hidden="true" />
+              <span>备份与离线</span>
+            </button>
             <button
               type="button"
               className={`sidebar-nav-item ${activeSection === 'trash' ? 'is-active' : ''}`}

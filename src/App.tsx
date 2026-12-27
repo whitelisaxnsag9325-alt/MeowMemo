@@ -47,6 +47,9 @@ export default function App() {
     const first = initial.notes.find((n) => !n.trashedAt);
     return first ? first.id : null;
   });
+  // Uncommitted new-note draft: only added to notes[] when user explicitly clicks the ✓ confirm button
+  const [draftNote, setDraftNote] = useState<Note | null>(null);
+  const discardedDraftRef = useRef<Note | null>(null);
 
   // Responsive viewport detection
   const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
@@ -148,6 +151,14 @@ export default function App() {
   );
 
   const handleUndo = useCallback(() => {
+    if (discardedDraftRef.current) {
+      const restored = discardedDraftRef.current;
+      discardedDraftRef.current = null;
+      setDraftNote(restored);
+      setMobileEditorOpen(true);
+      showToast('已恢复未保存的新建草稿', false);
+      return;
+    }
     setUndoStack((prev) => {
       if (prev.length === 0) return prev;
       const last = prev[prev.length - 1];
@@ -296,11 +307,11 @@ export default function App() {
   }, [activeSection, activeNotebookId, notebooks]);
 
   const selectedNote = useMemo(
-    () => notes.find((n) => n.id === selectedNoteId) ?? null,
-    [notes, selectedNoteId]
+    () => draftNote ?? notes.find((n) => n.id === selectedNoteId) ?? null,
+    [draftNote, notes, selectedNoteId]
   );
 
-  // Actions
+  // Open an uncommitted new-note draft (only saved into notes[] after clicking ✓ confirm)
   const handleCreateNote = useCallback(
     (customDate?: Date) => {
       const now = customDate ? customDate.getTime() : Date.now();
@@ -309,8 +320,8 @@ export default function App() {
           ? activeNotebookId
           : notebooks[0]?.id ?? 'nb-daily';
 
-      const newNote: Note = {
-        id: generateId('note'),
+      const freshDraft: Note = {
+        id: generateId('draft'),
         title: '',
         content: '',
         checklist: [],
@@ -324,8 +335,8 @@ export default function App() {
         updatedAt: Date.now(),
       };
 
-      setNotes((prev) => [newNote, ...prev]);
-      setSelectedNoteId(newNote.id);
+      discardedDraftRef.current = null;
+      setDraftNote(freshDraft);
       if (activeSection === 'trash' || activeSection === 'calendar' || activeSection === 'reminders') {
         setActiveSection('all');
       }
@@ -333,6 +344,48 @@ export default function App() {
     },
     [activeSection, activeNotebookId, notebooks, settings.defaultPaperTone, settings.defaultPaperPattern]
   );
+
+  const handleConfirmCreateDraft = useCallback(() => {
+    if (!draftNote) return;
+    const hasContent = Boolean(
+      draftNote.title.trim() ||
+        draftNote.content.trim() ||
+        draftNote.checklist.length > 0 ||
+        (draftNote.images && draftNote.images.length > 0)
+    );
+    if (!hasContent) return;
+
+    const committed: Note = {
+      ...draftNote,
+      id: generateId('note'),
+      updatedAt: Date.now(),
+    };
+    setNotes((prev) => [committed, ...prev]);
+    setSelectedNoteId(committed.id);
+    setDraftNote(null);
+    discardedDraftRef.current = null;
+    if (settings.soundEnabled) playSoftBellChime('check');
+    showToast('已新建备忘');
+  }, [draftNote, settings.soundEnabled, showToast]);
+
+  const handleCancelDraft = useCallback(() => {
+    if (!draftNote) return;
+    const hasContent = Boolean(
+      draftNote.title.trim() ||
+        draftNote.content.trim() ||
+        draftNote.checklist.length > 0 ||
+        (draftNote.images && draftNote.images.length > 0)
+    );
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+    if (hasContent) {
+      discardedDraftRef.current = draftNote;
+      showToast('已取消新建草稿', true);
+    }
+    setDraftNote(null);
+    setMobileEditorOpen(false);
+  }, [draftNote, showToast]);
 
   const handleQuickCapture = useCallback(
     (text: string, asChecklist: boolean, dueAt?: number) => {
@@ -398,39 +451,61 @@ export default function App() {
 
   const handleUpdateNote = useCallback(
     (noteId: string, patch: Partial<Note>, recordUndo = false) => {
+      if (draftNote && draftNote.id === noteId) {
+        setDraftNote((prev) => (prev ? { ...prev, ...patch, updatedAt: Date.now() } : prev));
+        return;
+      }
       if (recordUndo) pushUndoSnapshot('修改纸页内容');
       setNotes((prev) =>
         prev.map((n) => (n.id === noteId ? { ...n, ...patch, updatedAt: Date.now() } : n))
       );
     },
-    [pushUndoSnapshot]
+    [draftNote, pushUndoSnapshot]
   );
 
   const handleToggleFold = useCallback(
     (noteId: string) => {
-      setNotes((prev) =>
-        prev.map((n) => (n.id === noteId ? { ...n, folded: !n.folded } : n))
-      );
+      if (draftNote && draftNote.id === noteId) {
+        setDraftNote((prev) => (prev ? { ...prev, folded: !prev.folded } : prev));
+      } else {
+        setNotes((prev) =>
+          prev.map((n) => (n.id === noteId ? { ...n, folded: !n.folded } : n))
+        );
+      }
       if (settings.soundEnabled) playSoftBellChime('fold');
     },
-    [settings.soundEnabled]
+    [draftNote, settings.soundEnabled]
   );
 
   const handleToggleCheckItem = useCallback(
     (noteId: string, itemId: string) => {
-      setNotes((prev) =>
-        prev.map((n) => {
-          if (n.id !== noteId) return n;
-          return {
-            ...n,
-            checklist: n.checklist.map((c) => (c.id === itemId ? { ...c, done: !c.done } : c)),
-            updatedAt: Date.now(),
-          };
-        })
-      );
+      if (draftNote && draftNote.id === noteId) {
+        setDraftNote((prev) =>
+          prev
+            ? {
+                ...prev,
+                checklist: prev.checklist.map((c) =>
+                  c.id === itemId ? { ...c, done: !c.done } : c
+                ),
+                updatedAt: Date.now(),
+              }
+            : prev
+        );
+      } else {
+        setNotes((prev) =>
+          prev.map((n) => {
+            if (n.id !== noteId) return n;
+            return {
+              ...n,
+              checklist: n.checklist.map((c) => (c.id === itemId ? { ...c, done: !c.done } : c)),
+              updatedAt: Date.now(),
+            };
+          })
+        );
+      }
       if (settings.soundEnabled) playSoftBellChime('check');
     },
-    [settings.soundEnabled]
+    [draftNote, settings.soundEnabled]
   );
 
   const handleDuplicateNote = useCallback(
@@ -524,31 +599,47 @@ export default function App() {
 
   const handleSaveReminder = useCallback(
     (noteId: string, dueAt: number, repeat: RepeatCadence) => {
-      setNotes((prev) =>
-        prev.map((n) =>
-          n.id === noteId
+      if (draftNote && draftNote.id === noteId) {
+        setDraftNote((prev) =>
+          prev
             ? {
-                ...n,
+                ...prev,
                 reminder: { dueAt, repeat, completed: false, firedAt: undefined, snoozedUntil: undefined },
                 updatedAt: Date.now(),
               }
-            : n
-        )
-      );
+            : prev
+        );
+      } else {
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === noteId
+              ? {
+                  ...n,
+                  reminder: { dueAt, repeat, completed: false, firedAt: undefined, snoozedUntil: undefined },
+                  updatedAt: Date.now(),
+                }
+              : n
+          )
+        );
+      }
       if (settings.soundEnabled) playSoftBellChime('bell');
       showToast('铃铛提醒已设定');
     },
-    [settings.soundEnabled, showToast]
+    [draftNote, settings.soundEnabled, showToast]
   );
 
   const handleClearReminder = useCallback(
     (noteId: string) => {
-      setNotes((prev) =>
-        prev.map((n) => (n.id === noteId ? { ...n, reminder: undefined, updatedAt: Date.now() } : n))
-      );
+      if (draftNote && draftNote.id === noteId) {
+        setDraftNote((prev) => (prev ? { ...prev, reminder: undefined, updatedAt: Date.now() } : prev));
+      } else {
+        setNotes((prev) =>
+          prev.map((n) => (n.id === noteId ? { ...n, reminder: undefined, updatedAt: Date.now() } : n))
+        );
+      }
       showToast('已移除提醒');
     },
-    [showToast]
+    [draftNote, showToast]
   );
 
   const handleSnoozeReminder = useCallback(
@@ -604,40 +695,97 @@ export default function App() {
     }
   }, []);
 
+  const buildBackupPayload = useCallback(() => {
+    return JSON.stringify(
+      {
+        app: 'MeowMemo',
+        version: APP_VERSION,
+        exportedAt: new Date().toISOString(),
+        notebooks,
+        notes,
+      },
+      null,
+      2
+    );
+  }, [notebooks, notes]);
+
   const handleExportBackup = useCallback(() => {
-    const payload = {
-      app: 'MeowMemo',
-      version: APP_VERSION,
-      exportedAt: new Date().toISOString(),
-      notebooks,
-      notes,
-    };
     const stamp = new Date().toISOString().slice(0, 10);
     downloadTextFile(
-      `MeowMemo-backup-${stamp}.json`,
-      JSON.stringify(payload, null, 2),
+      `MeowMemo-backup-v${APP_VERSION}-${stamp}.json`,
+      buildBackupPayload(),
       'application/json;charset=utf-8'
     );
-    showToast('已导出本地 JSON 备份');
-  }, [notebooks, notes, showToast]);
+    setSettings((s) => ({ ...s, lastBackupAt: Date.now() }));
+    showToast('已导出本地 JSON 备份文件');
+  }, [buildBackupPayload, showToast]);
+
+  const handleCopyBackupJson = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(buildBackupPayload());
+      setSettings((s) => ({ ...s, lastBackupAt: Date.now() }));
+      return true;
+    } catch {
+      return false;
+    }
+  }, [buildBackupPayload]);
 
   const handleImportBackup = useCallback(
-    (jsonText: string) => {
+    (jsonText: string, mode: 'merge' | 'replace' = 'merge') => {
       try {
         const parsed = JSON.parse(jsonText);
         if (!Array.isArray(parsed.notes)) {
-          return { ok: false, message: '备份文件格式不正确，未找到 notes 数据。' };
+          return { ok: false, message: '备份格式不正确，未找到 notes 数据。' };
         }
-        pushUndoSnapshot('导入备份');
-        if (Array.isArray(parsed.notebooks) && parsed.notebooks.length > 0) {
-          setNotebooks(parsed.notebooks);
+        pushUndoSnapshot(mode === 'merge' ? '合并导入备份' : '覆盖恢复备份');
+
+        const incomingNotebooks: Notebook[] = Array.isArray(parsed.notebooks)
+          ? parsed.notebooks
+          : [];
+        const incomingNotes: Note[] = parsed.notes;
+
+        if (mode === 'replace') {
+          if (incomingNotebooks.length > 0) setNotebooks(incomingNotebooks);
+          setNotes(incomingNotes);
+          const firstActive = incomingNotes.find((n) => !n.trashedAt);
+          setSelectedNoteId(firstActive ? firstActive.id : null);
+          return { ok: true, message: `已完整恢复 ${incomingNotes.length} 页备忘！` };
         }
-        setNotes(parsed.notes);
-        const firstActive = parsed.notes.find((n: Note) => !n.trashedAt);
-        setSelectedNoteId(firstActive ? firstActive.id : null);
-        return { ok: true, message: `成功恢复 ${parsed.notes.length} 页备忘记录！` };
+
+        // Smart merge: keep newer updatedAt on matching IDs & add missing items safely
+        if (incomingNotebooks.length > 0) {
+          setNotebooks((prev) => {
+            const byId = new Map(prev.map((nb) => [nb.id, nb]));
+            for (const nb of incomingNotebooks) {
+              if (!byId.has(nb.id)) byId.set(nb.id, nb);
+            }
+            return Array.from(byId.values());
+          });
+        }
+
+        let addedCount = 0;
+        let updatedCount = 0;
+        setNotes((prev) => {
+          const byId = new Map(prev.map((n) => [n.id, n]));
+          for (const item of incomingNotes) {
+            const existing = byId.get(item.id);
+            if (!existing) {
+              byId.set(item.id, item);
+              addedCount++;
+            } else if ((item.updatedAt ?? 0) > (existing.updatedAt ?? 0)) {
+              byId.set(item.id, item);
+              updatedCount++;
+            }
+          }
+          return Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
+        });
+
+        return {
+          ok: true,
+          message: `智能合并完成：新增 ${addedCount} 页，更新 ${updatedCount} 页（可按撤销还原）。`,
+        };
       } catch {
-        return { ok: false, message: '无法解析 JSON 文件，请确认文件完整。' };
+        return { ok: false, message: '无法解析 JSON 内容，请确认备份文件或文本完整。' };
       }
     },
     [pushUndoSnapshot]
@@ -645,6 +793,7 @@ export default function App() {
 
   const handleSelectNote = useCallback(
     (noteId: string) => {
+      setDraftNote(null);
       setSelectedNoteId(noteId);
       setMobileEditorOpen(true);
       if (activeSection === 'calendar' || activeSection === 'reminders') {
@@ -655,6 +804,7 @@ export default function App() {
   );
 
   const handleSelectSection = useCallback((section: NavSection, nbId?: string | null) => {
+    setDraftNote(null);
     setActiveSection(section);
     setActiveNotebookId(nbId ?? null);
     setMobileEditorOpen(false);
@@ -666,8 +816,11 @@ export default function App() {
   );
 
   const reminderTargetNote = useMemo(
-    () => notes.find((n) => n.id === reminderTargetId) ?? null,
-    [notes, reminderTargetId]
+    () =>
+      draftNote && draftNote.id === reminderTargetId
+        ? draftNote
+        : notes.find((n) => n.id === reminderTargetId) ?? null,
+    [draftNote, notes, reminderTargetId]
   );
 
   const exportTargetNote = useMemo(
@@ -789,6 +942,7 @@ export default function App() {
                 onCreateNote={() => handleCreateNote()}
                 onQuickCapture={handleQuickCapture}
                 onToggleFold={handleToggleFold}
+                onTrashNote={handleTrashNote}
                 onRestoreNote={handleRestoreNote}
                 onPermanentDeleteNote={handlePermanentDeleteNote}
                 onEmptyTrash={handleEmptyTrash}
@@ -798,6 +952,7 @@ export default function App() {
 
             <NoteEditor
               note={selectedNote}
+              isDraft={Boolean(draftNote)}
               notebooks={notebooks}
               focusMode={focusMode}
               showCoilBinding={settings.showCoilBinding}
@@ -816,6 +971,8 @@ export default function App() {
                 }
                 setMobileEditorOpen(false);
               }}
+              onConfirmCreateDraft={handleConfirmCreateDraft}
+              onCancelDraft={handleCancelDraft}
               onToggleFocusMode={() => setFocusMode((v) => !v)}
               onUpdateNote={handleUpdateNote}
               onToggleFold={handleToggleFold}
@@ -875,8 +1032,10 @@ export default function App() {
           open={settingsOpen}
           settings={settings}
           noteCount={counts.all}
+          notebookCount={notebooks.length}
           onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
           onExportBackup={handleExportBackup}
+          onCopyBackupJson={handleCopyBackupJson}
           onImportBackup={handleImportBackup}
           onClose={() => setSettingsOpen(false)}
         />
@@ -895,7 +1054,7 @@ export default function App() {
 
         <UndoToast
           message={toastMessage}
-          canUndo={toastHasUndo && undoStack.length > 0}
+          canUndo={toastHasUndo && (undoStack.length > 0 || Boolean(discardedDraftRef.current))}
           onUndo={handleUndo}
           onDismiss={() => setToastMessage(null)}
         />

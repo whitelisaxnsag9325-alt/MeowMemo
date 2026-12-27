@@ -171,3 +171,69 @@
   font-family: var(--font-mono);
   font-size: 0.96rem;
 }
+
+/* ==========================================================================
+   Apple HIG Swipe-to-Delete Row Container
+   ========================================================================== */
+.swipe-row-shell {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.swipe-row-action-well {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: #D9382E;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  border-radius: 18px;
+  transition: background-color 140ms ease;
+}
+
+.swipe-row-action-well.is-armed {
+  background: #B8261D;
+}
+
+:root[data-theme="dark"] .swipe-row-action-well {
+  background: #E0483E;
+}
+
+:root[data-theme="dark"] .swipe-row-action-well.is-armed {
+  background: #C9332A;
+}
+
+.swipe-delete-btn {
+  width: 84px;
+  min-width: 84px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 0.84rem;
+  font-weight: 650;
+  cursor: pointer;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+
+.swipe-row-foreground {
+  position: relative;
+  z-index: 2;
+  touch-action: pan-y;
+  will-change: transform;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.swipe-row-foreground.is-dragging {
+  transition: none;
+}

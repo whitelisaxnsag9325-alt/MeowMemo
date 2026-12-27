@@ -45,6 +45,7 @@ import {
 
 interface NoteEditorProps {
   note: Note | null;
+  isDraft?: boolean;
   notebooks: Notebook[];
   focusMode: boolean;
   showCoilBinding: boolean;
@@ -55,6 +56,8 @@ interface NoteEditorProps {
   onUnlockNote: (noteId: string) => void;
   onRequestSetPasscode: () => void;
   onMobileBack: () => void;
+  onConfirmCreateDraft?: () => void;
+  onCancelDraft?: () => void;
   onToggleFocusMode: () => void;
   onUpdateNote: (noteId: string, patch: Partial<Note>, recordUndo?: boolean) => void;
   onToggleFold: (noteId: string) => void;
@@ -87,6 +90,7 @@ interface QuickTemplate {
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
+  isDraft = false,
   notebooks,
   focusMode,
   showCoilBinding,
@@ -97,6 +101,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onUnlockNote,
   onRequestSetPasscode,
   onMobileBack,
+  onConfirmCreateDraft,
+  onCancelDraft,
   onToggleFocusMode,
   onUpdateNote,
   onToggleFold,
@@ -214,7 +220,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const isLockedGate = Boolean(note.locked && !unlockedNoteIds.has(note.id));
   const doneCount = note.checklist.filter((c) => c.done).length;
   const totalCount = note.checklist.length;
-  const isBlankNew = !note.title.trim() && !note.content.trim() && note.checklist.length === 0;
+  const hasDraftContent = Boolean(
+    note.title.trim() ||
+      note.content.trim() ||
+      note.checklist.length > 0 ||
+      (note.images && note.images.length > 0)
+  );
+  const isBlankNew = !hasDraftContent;
   const reminderInfo =
     note.reminder && !note.reminder.completed ? formatReminderTime(note.reminder.dueAt) : null;
 
@@ -399,44 +411,67 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       className={`editor-pane ${mobileHidden ? 'mobile-hidden' : ''}`}
       aria-label="备忘编辑区"
     >
-      {/* ONE Single Clean Liquid Glass Toolbar — Big 40px Clearly Labeled Actions */}
+      {/* ONE Single Clean Liquid Glass Toolbar — Draft Confirm Flow (✓) OR Saved Editor */}
       <div className="scroll-edge-top" ref={popoverWrapRef}>
         <div className="editor-toolbar-wrap liquid-glass">
           <div className="toolbar-group">
-            <button
-              type="button"
-              className="glass-btn mobile-only-back"
-              onClick={onMobileBack}
-              aria-label="返回列表"
-              style={{ display: 'none' }}
-            >
-              <ArrowLeft size={20} strokeWidth={2} />
-              <span>返回</span>
-            </button>
-
-            <button
-              type="button"
-              className="glass-btn desktop-only-btn"
-              onClick={onToggleFocusMode}
-              aria-pressed={focusMode}
-              title={focusMode ? '恢复完整视图' : '专注书写'}
-            >
-              {focusMode ? <Minimize2 size={18} strokeWidth={1.9} /> : <Maximize2 size={18} strokeWidth={1.9} />}
-              <span className="toolbar-label-desktop">{focusMode ? '退出专注' : '专注'}</span>
-            </button>
-
-            {isTrashed && (
+            {isDraft ? (
               <button
                 type="button"
-                className="btn-prominent"
-                onClick={() => onRestoreNote(note.id)}
-                style={{ minHeight: 40, padding: '6px 16px', fontSize: '0.88rem' }}
+                className="glass-btn"
+                onClick={onCancelDraft}
+                aria-label="取消新建"
               >
-                <RotateCcw size={16} />
-                <span>恢复此页</span>
+                <X size={19} strokeWidth={2.1} />
+                <span>取消</span>
               </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="glass-btn mobile-only-back"
+                  onClick={onMobileBack}
+                  aria-label="返回列表"
+                  style={{ display: 'none' }}
+                >
+                  <ArrowLeft size={20} strokeWidth={2} />
+                  <span>返回</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="glass-btn desktop-only-btn"
+                  onClick={onToggleFocusMode}
+                  aria-pressed={focusMode}
+                  title={focusMode ? '恢复完整视图' : '专注书写'}
+                >
+                  {focusMode ? <Minimize2 size={18} strokeWidth={1.9} /> : <Maximize2 size={18} strokeWidth={1.9} />}
+                  <span className="toolbar-label-desktop">{focusMode ? '退出专注' : '专注'}</span>
+                </button>
+
+                {isTrashed && (
+                  <button
+                    type="button"
+                    className="btn-prominent"
+                    onClick={() => onRestoreNote(note.id)}
+                    style={{ minHeight: 40, padding: '6px 16px', fontSize: '0.88rem' }}
+                  >
+                    <RotateCcw size={16} />
+                    <span>恢复此页</span>
+                  </button>
+                )}
+              </>
             )}
           </div>
+
+          {isDraft && (
+            <span
+              className="toolbar-label-desktop"
+              style={{ fontSize: '0.9rem', fontWeight: 650, color: 'var(--ink-secondary)' }}
+            >
+              新建备忘草稿
+            </span>
+          )}
 
           <div className="toolbar-group" style={{ position: 'relative' }}>
             {!isTrashed && !isLockedGate && (
@@ -458,19 +493,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  className="glass-btn"
-                  onClick={handleCopyForWeChat}
-                  aria-label="一键复制纯文本"
-                >
-                  {copiedText ? (
-                    <ClipboardCheck size={18} style={{ color: 'var(--signal-success)' }} />
-                  ) : (
-                    <Copy size={18} strokeWidth={1.9} />
-                  )}
-                  <span className="toolbar-label-desktop">{copiedText ? '已复制' : '复制'}</span>
-                </button>
+                {!isDraft && (
+                  <button
+                    type="button"
+                    className="glass-btn"
+                    onClick={handleCopyForWeChat}
+                    aria-label="一键复制纯文本"
+                  >
+                    {copiedText ? (
+                      <ClipboardCheck size={18} style={{ color: 'var(--signal-success)' }} />
+                    ) : (
+                      <Copy size={18} strokeWidth={1.9} />
+                    )}
+                    <span className="toolbar-label-desktop">{copiedText ? '已复制' : '复制'}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -486,29 +523,51 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   <span className="toolbar-label-desktop">纸张</span>
                 </button>
 
-                <button
-                  type="button"
-                  className="glass-btn"
-                  onClick={() => onOpenExport(note.id)}
-                  aria-label="导出手帐画报或分享"
-                >
-                  <Share2 size={18} strokeWidth={1.9} />
-                  <span className="toolbar-label-desktop">分享</span>
-                </button>
+                {isDraft ? (
+                  <button
+                    type="button"
+                    className="btn-prominent"
+                    disabled={!hasDraftContent}
+                    onClick={onConfirmCreateDraft}
+                    aria-label="确认新建备忘"
+                    title={hasDraftContent ? '确认新建备忘' : '请输入标题、内容或选择模板后再确认'}
+                    style={{
+                      minHeight: 40,
+                      minWidth: 44,
+                      padding: '8px 15px',
+                      opacity: hasDraftContent ? 1 : 0.45,
+                    }}
+                  >
+                    <Check size={20} strokeWidth={2.6} />
+                    <span className="toolbar-label-desktop">确认新建</span>
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="glass-btn"
+                      onClick={() => onOpenExport(note.id)}
+                      aria-label="导出手帐画报或分享"
+                    >
+                      <Share2 size={18} strokeWidth={1.9} />
+                      <span className="toolbar-label-desktop">分享</span>
+                    </button>
 
-                <button
-                  type="button"
-                  className={`glass-btn ${morePopoverOpen ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setMorePopoverOpen((v) => !v);
-                    setPaperPopoverOpen(false);
-                  }}
-                  aria-expanded={morePopoverOpen}
-                  aria-label="更多操作"
-                  title="更多操作"
-                >
-                  <MoreHorizontal size={20} strokeWidth={1.9} />
-                </button>
+                    <button
+                      type="button"
+                      className={`glass-btn ${morePopoverOpen ? 'is-active' : ''}`}
+                      onClick={() => {
+                        setMorePopoverOpen((v) => !v);
+                        setPaperPopoverOpen(false);
+                      }}
+                      aria-expanded={morePopoverOpen}
+                      aria-label="更多操作"
+                      title="更多操作"
+                    >
+                      <MoreHorizontal size={20} strokeWidth={1.9} />
+                    </button>
+                  </>
+                )}
               </>
             )}
 
