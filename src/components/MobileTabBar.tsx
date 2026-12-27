@@ -1,8 +1,7 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { CalendarHeart, Layers, Plus } from 'lucide-react';
+import { CalendarHeart, CheckCircle2, Layers, Plus } from 'lucide-react';
 import { NavSection } from '../types/memo';
-import { GoldenBellIcon } from './icons/MeowArtwork';
 
 interface MobileTabBarProps {
   activeSection: NavSection;
@@ -22,7 +21,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
     {
       id: 'reminders',
       label: '待办',
-      icon: <GoldenBellIcon size={21} filled={actionCount > 0} />,
+      icon: <CheckCircle2 size={21} strokeWidth={1.9} />,
       badge: actionCount > 0 ? actionCount : undefined,
     },
     {

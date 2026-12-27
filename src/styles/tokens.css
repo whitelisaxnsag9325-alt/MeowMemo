@@ -38,9 +38,10 @@
   --accent-soft: rgba(200, 75, 110, 0.11);
   --accent-ring: rgba(200, 75, 110, 0.35);
 
-  --signal-bell: #A36707;      /* Antique bell gold text/icon (4.8:1 on cream) */
-  --signal-bell-fill: #EAB03E; /* Decorative golden bell artwork fill */
-  --signal-bell-soft: rgba(234, 176, 62, 0.16);
+  --signal-bell: #8C4A5E;      /* Refined rose-bronze reminder tint (6.2:1 on cream) */
+  --signal-bell-fill: rgba(140, 74, 94, 0.12);
+  --signal-bell-soft: rgba(140, 74, 94, 0.085);
+  --signal-bell-border: rgba(140, 74, 94, 0.2);
 
   --signal-success: #2C7856;   /* 5.2:1 */
   --signal-success-soft: rgba(44, 120, 86, 0.12);
@@ -144,9 +145,10 @@
     --accent-soft: rgba(240, 124, 156, 0.16);
     --accent-ring: rgba(240, 124, 156, 0.42);
 
-    --signal-bell: #F3BC56;     /* 9.8:1 on dark */
-    --signal-bell-fill: #F0B446;
-    --signal-bell-soft: rgba(243, 188, 86, 0.18);
+    --signal-bell: #E5B2C2;     /* Pearlescent rose-platinum on dark (9.8:1) */
+    --signal-bell-fill: rgba(229, 178, 194, 0.16);
+    --signal-bell-soft: rgba(229, 178, 194, 0.12);
+    --signal-bell-border: rgba(229, 178, 194, 0.24);
 
     --signal-success: #5ECF9B;
     --signal-success-soft: rgba(94, 207, 155, 0.16);
@@ -219,9 +221,10 @@
   --accent-soft: rgba(240, 124, 156, 0.16);
   --accent-ring: rgba(240, 124, 156, 0.42);
 
-  --signal-bell: #F3BC56;
-  --signal-bell-fill: #F0B446;
-  --signal-bell-soft: rgba(243, 188, 86, 0.18);
+  --signal-bell: #E5B2C2;
+  --signal-bell-fill: rgba(229, 178, 194, 0.16);
+  --signal-bell-soft: rgba(229, 178, 194, 0.12);
+  --signal-bell-border: rgba(229, 178, 194, 0.24);
 
   --signal-success: #5ECF9B;
   --signal-success-soft: rgba(94, 207, 155, 0.16);

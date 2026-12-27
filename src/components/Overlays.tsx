@@ -10,11 +10,12 @@ import { GoldenBellIcon } from './icons/MeowArtwork';
    -------------------------------------------------------------------------- */
 export const DueReminderBanner: React.FC<{
   note: Note | null;
+  defaultSnoozeMinutes: number;
   onOpenNote: (noteId: string) => void;
-  onSnooze: (noteId: string, minutes: number) => void;
+  onSnoozeTo: (noteId: string, targetTs: number, label: string) => void;
   onComplete: (noteId: string) => void;
   onDismiss: () => void;
-}> = ({ note, onOpenNote, onSnooze, onComplete, onDismiss }) => {
+}> = ({ note, defaultSnoozeMinutes, onOpenNote, onSnoozeTo, onComplete, onDismiss }) => {
   return (
     <div className="reminder-banner-wrap" aria-live="assertive">
       <AnimatePresence>
@@ -47,7 +48,7 @@ export const DueReminderBanner: React.FC<{
                 </span>
                 <div>
                   <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--signal-bell)' }}>
-                    喵喵铃铛提醒到了
+                    MeowMemo 提醒时间到
                   </div>
                   <button
                     type="button"
@@ -72,24 +73,38 @@ export const DueReminderBanner: React.FC<{
               </button>
             </div>
 
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="btn-secondary"
-                style={{ minHeight: 32, padding: '4px 12px', fontSize: '0.8rem' }}
-                onClick={() => onSnooze(note.id, 15)}
+                style={{ minHeight: 36, padding: '5px 12px', fontSize: '0.82rem' }}
+                onClick={() =>
+                  onSnoozeTo(
+                    note.id,
+                    Date.now() + defaultSnoozeMinutes * 60000,
+                    `${defaultSnoozeMinutes} 分钟后`
+                  )
+                }
               >
                 <Clock size={14} />
-                <span>延后 15 分钟</span>
+                <span>稍后 {defaultSnoozeMinutes} 分钟</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ minHeight: 36, padding: '5px 12px', fontSize: '0.82rem' }}
+                onClick={() => onSnoozeTo(note.id, Date.now() + 60 * 60000, '1 小时后')}
+              >
+                <span>1 小时后</span>
               </button>
               <button
                 type="button"
                 className="btn-prominent"
-                style={{ minHeight: 32, padding: '4px 12px', fontSize: '0.8rem' }}
+                style={{ minHeight: 36, padding: '5px 14px', fontSize: '0.82rem' }}
                 onClick={() => onComplete(note.id)}
               >
                 <Check size={14} />
-                <span>已完成</span>
+                <span>完成</span>
               </button>
             </div>
           </motion.div>

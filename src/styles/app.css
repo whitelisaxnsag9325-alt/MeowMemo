@@ -471,14 +471,16 @@ select {
 
 .card-meta-pill.is-reminder {
   background: var(--signal-bell-soft);
+  border: 1px solid var(--signal-bell-border);
   color: var(--signal-bell);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .card-meta-pill.is-overdue {
   background: var(--signal-danger-soft);
+  border: 1px solid color-mix(in srgb, var(--signal-danger) 24%, transparent);
   color: var(--signal-danger);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 /* Pane 3: Calm Spacious Editor Pane */

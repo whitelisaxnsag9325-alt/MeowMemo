@@ -7,14 +7,18 @@ import { GoldenBellIcon } from './icons/MeowArtwork';
 
 interface ReminderSheetProps {
   note: Note | null;
+  snoozeMinutes: number;
   notificationsEnabled: boolean;
+  onChangeSnoozeMinutes: (mins: number) => void;
   onEnableNotifications: () => Promise<boolean>;
   onSaveReminder: (noteId: string, dueAt: number, repeat: RepeatCadence) => void;
+  onSnoozeTo: (noteId: string, targetTs: number, label: string) => void;
   onClearReminder: (noteId: string) => void;
   onClose: () => void;
 }
 
 const CADENCES: RepeatCadence[] = ['none', 'daily', 'weekly', 'monthly'];
+const SNOOZE_CHOICES = [5, 10, 15, 30, 60];
 
 function toLocalDateInput(ts: number): string {
   const d = new Date(ts);
@@ -31,9 +35,12 @@ function toLocalTimeInput(ts: number): string {
 
 export const ReminderSheet: React.FC<ReminderSheetProps> = ({
   note,
+  snoozeMinutes,
   notificationsEnabled,
+  onChangeSnoozeMinutes,
   onEnableNotifications,
   onSaveReminder,
+  onSnoozeTo,
   onClearReminder,
   onClose,
 }) => {
@@ -140,7 +147,7 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
                   <span style={{ color: 'var(--signal-bell)', display: 'inline-flex' }}>
                     <GoldenBellIcon size={19} ringing />
                   </span>
-                  <span>设定铃铛提醒</span>
+                  <span>设定响铃提醒</span>
                 </h2>
                 <button
                   type="submit"
@@ -265,6 +272,69 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
                           }}
                         >
                           {REPEAT_LABELS[c]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Snooze Duration Setting & One-Tap Snooze for Existing Reminders */}
+                <div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      color: 'var(--ink-secondary)',
+                      marginBottom: 8,
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <Clock size={14} />
+                      <span>默认稍后提醒时长</span>
+                    </span>
+                    {note.reminder && !note.reminder.completed && (
+                      <button
+                        type="button"
+                        className="card-meta-pill is-reminder"
+                        style={{ cursor: 'pointer', fontSize: '0.76rem' }}
+                        onClick={() => {
+                          const base = Math.max(Date.now(), note.reminder!.dueAt);
+                          onSnoozeTo(note.id, base + snoozeMinutes * 60000, `${snoozeMinutes} 分钟后`);
+                          onClose();
+                        }}
+                      >
+                        立即顺延 {snoozeMinutes} 分钟
+                      </button>
+                    )}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+                    {SNOOZE_CHOICES.map((m) => {
+                      const active = snoozeMinutes === m;
+                      return (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => onChangeSnoozeMinutes(m)}
+                          aria-pressed={active}
+                          style={{
+                            minHeight: 38,
+                            padding: '6px 4px',
+                            borderRadius: 'var(--radius-sm)',
+                            border: active
+                              ? '1.5px solid var(--accent)'
+                              : '1px solid var(--border-subtle)',
+                            background: active ? 'var(--accent-soft)' : 'var(--surface-content)',
+                            color: active ? 'var(--accent)' : 'var(--ink-primary)',
+                            fontSize: '0.8rem',
+                            fontWeight: active ? 650 : 500,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {m === 60 ? '1小时' : `${m}分`}
                         </button>
                       );
                     })}

@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import { APP_NAME_EN, APP_NAME_ZH, APP_VERSION, NavSection, Notebook } from '../types/memo';
-import { GoldenBellIcon } from './icons/MeowArtwork';
 
 interface SidebarProps {
   activeSection: NavSection;
@@ -25,8 +24,8 @@ interface SidebarProps {
   counts: {
     all: number;
     folded: number;
-    reminders: number;
-    openTasks: number;
+    todoCount: number;
+    hasDueReminders: boolean;
     trash: number;
     byNotebook: Record<string, number>;
   };
@@ -83,8 +82,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (isDrawer && onCloseDrawer) onCloseDrawer();
   };
 
-  const actionableCount = counts.reminders + counts.openTasks;
-
   const coreItems: {
     id: NavSection;
     label: string;
@@ -100,10 +97,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'reminders',
-      label: '待办与提醒',
-      count: actionableCount > 0 ? actionableCount : undefined,
-      isAlert: counts.reminders > 0,
-      icon: <GoldenBellIcon size={19} filled={counts.reminders > 0} />,
+      label: '待办',
+      count: counts.todoCount > 0 ? counts.todoCount : undefined,
+      isAlert: counts.hasDueReminders,
+      icon: <CheckCircle2 size={19} strokeWidth={1.85} aria-hidden="true" />,
     },
     {
       id: 'folded',
@@ -211,15 +208,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       transition={{ type: 'spring', stiffness: 460, damping: 34 }}
                     />
                   )}
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      color:
-                        item.id === 'reminders' && counts.reminders > 0
-                          ? 'var(--signal-bell)'
-                          : 'inherit',
-                    }}
-                  >
+                  <span style={{ display: 'inline-flex', color: 'inherit' }}>
                     {item.icon}
                   </span>
                   <span>{item.label}</span>

@@ -3,14 +3,16 @@ import { motion } from 'framer-motion';
 import { MOOD_META, MoodId } from '../../types/memo';
 
 /* --------------------------------------------------------------------------
-   1. Golden Ringing Bell (echoing the golden bell in app.jpg)
+   1. Refined Apple SF-Style Ringing Bell (Monochrome architectural hairline,
+      delicate acoustic arcs — zero garish yellow fill!)
    -------------------------------------------------------------------------- */
 export const GoldenBellIcon: React.FC<{
   size?: number;
   ringing?: boolean;
   filled?: boolean;
   className?: string;
-}> = ({ size = 18, ringing = false, filled = true, className }) => {
+}> = ({ size = 18, ringing = false, filled = false, className }) => {
+  const showSoundArcs = ringing || filled;
   return (
     <motion.svg
       width={size}
@@ -19,66 +21,58 @@ export const GoldenBellIcon: React.FC<{
       fill="none"
       aria-hidden="true"
       className={className}
-      style={{ originX: '50%', originY: '16%', flexShrink: 0 }}
+      style={{ originX: '50%', originY: '18%', flexShrink: 0 }}
       animate={
         ringing
           ? {
-              rotate: [0, -16, 15, -11, 9, -4, 0],
+              rotate: [0, -13, 12, -9, 7, -3, 0],
             }
           : { rotate: 0 }
       }
       transition={
         ringing
           ? {
-              duration: 0.9,
+              duration: 0.85,
               repeat: Infinity,
-              repeatDelay: 2.2,
+              repeatDelay: 2.6,
               ease: 'easeInOut',
             }
-          : { duration: 0.25 }
+          : { duration: 0.2 }
       }
     >
-      {ringing && (
+      {/* Subtle architectural ringing arcs */}
+      {showSoundArcs && (
         <>
-          <motion.path
-            d="M4.2 7.4C3.3 8.9 2.9 10.6 3.1 12.2"
+          <path
+            d="M4.6 6.8C3.5 8.2 3 9.9 3.1 11.7"
             stroke="currentColor"
-            strokeWidth="1.7"
+            strokeWidth="1.55"
             strokeLinecap="round"
-            animate={{ opacity: [0.25, 1, 0.25] }}
-            transition={{ duration: 0.9, repeat: Infinity, repeatDelay: 2.2 }}
+            opacity={ringing ? 0.95 : 0.65}
           />
-          <motion.path
-            d="M19.8 7.4C20.7 8.9 21.1 10.6 20.9 12.2"
+          <path
+            d="M19.4 6.8C20.5 8.2 21 9.9 20.9 11.7"
             stroke="currentColor"
-            strokeWidth="1.7"
+            strokeWidth="1.55"
             strokeLinecap="round"
-            animate={{ opacity: [0.25, 1, 0.25] }}
-            transition={{ duration: 0.9, repeat: Infinity, repeatDelay: 2.2 }}
+            opacity={ringing ? 0.95 : 0.65}
           />
         </>
       )}
       <path
-        d="M12 3.2C8.9 3.2 6.8 5.6 6.8 8.9V12.5C6.8 13.7 6.1 14.9 5.1 15.6C4.7 15.9 4.9 16.6 5.5 16.6H18.5C19.1 16.6 19.3 15.9 18.9 15.6C17.9 14.9 17.2 13.7 17.2 12.5V8.9C17.2 5.6 15.1 3.2 12 3.2Z"
-        fill={filled ? 'var(--signal-bell-fill)' : 'none'}
+        d="M12 3.4C8.9 3.4 6.8 5.8 6.8 9.1V12.7C6.8 13.8 6.2 14.9 5.3 15.6C4.9 15.9 5.1 16.5 5.6 16.5H18.4C18.9 16.5 19.1 15.9 18.7 15.6C17.8 14.9 17.2 13.8 17.2 12.7V9.1C17.2 5.8 15.1 3.4 12 3.4Z"
+        fill={filled ? 'currentColor' : 'none'}
+        fillOpacity={filled ? 0.14 : 0}
         stroke="currentColor"
-        strokeWidth="1.7"
+        strokeWidth="1.75"
         strokeLinejoin="round"
       />
       <path
-        d="M10.1 19.2C10.5 20.1 11.2 20.6 12 20.6C12.8 20.6 13.5 20.1 13.9 19.2"
+        d="M10.2 19.3C10.6 20.1 11.2 20.5 12 20.5C12.8 20.5 13.4 20.1 13.8 19.3"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth="1.75"
         strokeLinecap="round"
       />
-      {filled && (
-        <path
-          d="M9.4 7.5C9.7 6.4 10.5 5.6 11.5 5.3"
-          stroke="rgba(255,255,255,0.72)"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
-      )}
     </motion.svg>
   );
 };

@@ -1,7 +1,7 @@
 {
   "name": "meowmemo",
-  "version": "1.0.4",
-  "appVersion": "1.0.0.4",
+  "version": "1.0.5",
+  "appVersion": "1.0.0.5",
   "private": true,
   "type": "module",
   "description": "喵喵备忘 MeowMemo — Notepad & Reminder",

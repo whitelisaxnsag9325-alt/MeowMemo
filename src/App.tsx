@@ -242,21 +242,33 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [undoStack.length, handleUndo]);
 
+  // Deduplicated counts matching the unified 待办 view exactly (zero double-counting!)
   const counts = useMemo(() => {
     const active = notes.filter((n) => !n.trashedAt);
     const byNotebook: Record<string, number> = {};
-    let openTasks = 0;
+    let todoCount = 0;
+    let hasDueReminders = false;
+
     for (const n of active) {
       byNotebook[n.notebookId] = (byNotebook[n.notebookId] ?? 0) + 1;
-      if (!n.locked) {
-        openTasks += n.checklist.filter((c) => !c.done).length;
+      if (n.locked) continue;
+
+      const openChecks = n.checklist.filter((c) => !c.done).length;
+      const hasActiveReminder = Boolean(n.reminder && !n.reminder.completed);
+      if (hasActiveReminder) hasDueReminders = true;
+
+      if (n.checklist.length > 0) {
+        todoCount += openChecks;
+      } else if (hasActiveReminder) {
+        todoCount += 1;
       }
     }
+
     return {
       all: active.length,
       folded: active.filter((n) => n.folded).length,
-      reminders: active.filter((n) => n.reminder && !n.reminder.completed).length,
-      openTasks,
+      todoCount,
+      hasDueReminders,
       trash: notes.filter((n) => Boolean(n.trashedAt)).length,
       byNotebook,
     };
@@ -297,7 +309,7 @@ export default function App() {
   const currentSectionTitle = useMemo(() => {
     if (activeSection === 'all') return '全部备忘';
     if (activeSection === 'folded') return '置顶收藏';
-    if (activeSection === 'reminders') return '待办与提醒';
+    if (activeSection === 'reminders') return '待办';
     if (activeSection === 'calendar') return '手帐日历';
     if (activeSection === 'trash') return '废纸篓';
     if (activeSection === 'notebook') {
@@ -513,9 +525,21 @@ export default function App() {
         setNotes((prev) =>
           prev.map((n) => {
             if (n.id !== noteId) return n;
+            const nextChecklist = n.checklist.map((c) =>
+              c.id === itemId ? { ...c, done: !c.done } : c
+            );
+            const allDone = nextChecklist.length > 0 && nextChecklist.every((c) => c.done);
+            let nextReminder = n.reminder;
+            if (allDone && n.reminder && !n.reminder.completed) {
+              const nextCycle = computeNextReminderTime(n.reminder.dueAt, n.reminder.repeat);
+              nextReminder = nextCycle
+                ? { ...n.reminder, dueAt: nextCycle, firedAt: undefined, snoozedUntil: undefined }
+                : { ...n.reminder, completed: true };
+            }
             return {
               ...n,
-              checklist: n.checklist.map((c) => (c.id === itemId ? { ...c, done: !c.done } : c)),
+              checklist: nextChecklist,
+              reminder: nextReminder,
               updatedAt: Date.now(),
             };
           })
@@ -660,23 +684,46 @@ export default function App() {
     [draftNote, showToast]
   );
 
-  const handleSnoozeReminder = useCallback(
-    (noteId: string, minutes: number) => {
-      const nextDue = Date.now() + minutes * 60000;
-      setNotes((prev) =>
-        prev.map((n) =>
-          n.id === noteId && n.reminder
+  const handleSnoozeTo = useCallback(
+    (noteId: string, targetTs: number, label: string) => {
+      if (draftNote && draftNote.id === noteId) {
+        setDraftNote((prev) =>
+          prev && prev.reminder
             ? {
-                ...n,
-                reminder: { ...n.reminder, dueAt: nextDue, snoozedUntil: nextDue, firedAt: undefined },
+                ...prev,
+                reminder: {
+                  ...prev.reminder,
+                  dueAt: targetTs,
+                  snoozedUntil: targetTs,
+                  firedAt: undefined,
+                  completed: false,
+                },
               }
-            : n
-        )
-      );
+            : prev
+        );
+      } else {
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === noteId && n.reminder
+              ? {
+                  ...n,
+                  reminder: {
+                    ...n.reminder,
+                    dueAt: targetTs,
+                    snoozedUntil: targetTs,
+                    firedAt: undefined,
+                    completed: false,
+                  },
+                }
+              : n
+          )
+        );
+      }
       setDueReminderNoteId(null);
-      showToast(`已延后 ${minutes} 分钟再提醒`);
+      if (settings.soundEnabled) playSoftBellChime('fold');
+      showToast(`已设为稍后提醒：${label}`);
     },
-    [showToast]
+    [draftNote, settings.soundEnabled, showToast]
   );
 
   const handleCompleteReminder = useCallback(
@@ -923,15 +970,16 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Main Workspace Switch: Tasks Hub / Calendar / Master-Detail Notes */}
+        {/* Main Workspace Switch: Unified Todo / Calendar / Master-Detail Notes */}
         {activeSection === 'reminders' ? (
           <TasksHubView
             notes={notes}
+            defaultSnoozeMinutes={settings.snoozeMinutes ?? 15}
             showSidebarToggle={!sidebarOpen || isNarrowViewport}
             onToggleSidebar={toggleSidebarHandler}
             onToggleCheckItem={handleToggleCheckItem}
             onCompleteReminder={handleCompleteReminder}
-            onSnoozeReminder={handleSnoozeReminder}
+            onSnoozeTo={handleSnoozeTo}
             onOpenNote={handleSelectNote}
             onOpenReminderSheet={(id) => setReminderTargetId(id)}
             onQuickAddTask={handleQuickAddTaskFromHub}
@@ -1012,7 +1060,7 @@ export default function App() {
         {!mobileEditorOpen && (
           <MobileTabBar
             activeSection={activeSection}
-            actionCount={counts.reminders + counts.openTasks}
+            actionCount={counts.todoCount}
             onSelectSection={(sec) => handleSelectSection(sec)}
             onCreateNote={() => handleCreateNote()}
           />
@@ -1021,9 +1069,12 @@ export default function App() {
         {/* Modal Liquid Glass Sheets */}
         <ReminderSheet
           note={reminderTargetNote}
+          snoozeMinutes={settings.snoozeMinutes ?? 15}
           notificationsEnabled={settings.notificationsEnabled}
+          onChangeSnoozeMinutes={(mins) => setSettings((prev) => ({ ...prev, snoozeMinutes: mins }))}
           onEnableNotifications={handleEnableNotifications}
           onSaveReminder={handleSaveReminder}
+          onSnoozeTo={handleSnoozeTo}
           onClearReminder={handleClearReminder}
           onClose={() => setReminderTargetId(null)}
         />
@@ -1062,11 +1113,12 @@ export default function App() {
         {/* Ambient Feedback Overlays */}
         <DueReminderBanner
           note={dueReminderNote}
+          defaultSnoozeMinutes={settings.snoozeMinutes ?? 15}
           onOpenNote={(id) => {
             handleSelectNote(id);
             setDueReminderNoteId(null);
           }}
-          onSnooze={handleSnoozeReminder}
+          onSnoozeTo={handleSnoozeTo}
           onComplete={handleCompleteReminder}
           onDismiss={() => setDueReminderNoteId(null)}
         />

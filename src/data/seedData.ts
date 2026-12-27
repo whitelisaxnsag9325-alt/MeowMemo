@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   viewMode: 'list',
   sortOrder: 'updated',
   showCoilBinding: false,
+  snoozeMinutes: 15,
 };
 
 export const LEGACY_SEED_NOTE_IDS = new Set([
