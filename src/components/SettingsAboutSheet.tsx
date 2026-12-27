@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  Bell,
   Check,
   ClipboardCopy,
   ClipboardPaste,
@@ -35,6 +36,7 @@ interface SettingsAboutSheetProps {
   noteCount: number;
   todoCount: number;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onToggleNotifications: (nextEnabled: boolean) => Promise<{ ok: boolean; message?: string }>;
   onExportBackup: () => void;
   onCopyBackupJson: () => Promise<boolean>;
   onImportBackup: (jsonText: string, mode: 'merge' | 'replace') => { ok: boolean; message: string };
@@ -59,6 +61,7 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
   noteCount,
   todoCount,
   onUpdateSettings,
+  onToggleNotifications,
   onExportBackup,
   onCopyBackupJson,
   onImportBackup,
@@ -66,6 +69,7 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
 }) => {
   const [pinDraft, setPinDraft] = useState('');
   const [pinNotice, setPinNotice] = useState('');
+  const [notifyNotice, setNotifyNotice] = useState('');
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [importNotice, setImportNotice] = useState('');
   const [pasteBoxOpen, setPasteBoxOpen] = useState(false);
@@ -91,6 +95,7 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
   useEffect(() => {
     if (!open) return;
     setPinNotice('');
+    setNotifyNotice('');
     setImportNotice('');
     setPasteBoxOpen(false);
     setPasteDraft('');
@@ -614,11 +619,45 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
                     type="button"
                     role="switch"
                     aria-checked={settings.soundEnabled}
+                    aria-label="铃铛与勾选轻音效开关"
                     onClick={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })}
-                    className={settings.soundEnabled ? 'btn-prominent' : 'btn-secondary'}
-                    style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.84rem' }}
+                    className="ios-switch"
                   >
-                    {settings.soundEnabled ? '已开启' : '已静音'}
+                    <span className="ios-switch-thumb" aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div style={{ height: 1, background: 'var(--border-subtle)' }} />
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <Bell size={18} />
+                    <div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 600 }}>系统通知权限</div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--ink-tertiary)' }}>
+                        {settings.notificationsEnabled
+                          ? '已永久授权生效，到点自动提醒'
+                          : '开启一次永久生效，无需每次重复确认'}
+                      </div>
+                      {notifyNotice && (
+                        <div style={{ fontSize: '0.78rem', color: 'var(--accent)', marginTop: 3, fontWeight: 550 }}>
+                          {notifyNotice}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.notificationsEnabled}
+                    aria-label="系统通知权限开关"
+                    onClick={async () => {
+                      const res = await onToggleNotifications(!settings.notificationsEnabled);
+                      setNotifyNotice(res.message ?? '');
+                    }}
+                    className="ios-switch"
+                  >
+                    <span className="ios-switch-thumb" aria-hidden="true" />
                   </button>
                 </div>
 

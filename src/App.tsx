@@ -36,13 +36,39 @@ import { SettingsAboutSheet } from './components/SettingsAboutSheet';
 import { MobileTabBar } from './components/MobileTabBar';
 import { DestructiveConfirmDialog, DueReminderBanner, UndoToast } from './components/Overlays';
 
+const ACTIVE_SECTION_KEY = 'meowmemo_active_section_v1';
+const VALID_SECTIONS: NavSection[] = ['all', 'folded', 'reminders', 'calendar', 'trash'];
+
+function loadInitialSection(): NavSection {
+  try {
+    const hash = window.location.hash.replace(/^#/, '') as NavSection;
+    if (VALID_SECTIONS.includes(hash)) return hash;
+    const saved = localStorage.getItem(ACTIVE_SECTION_KEY) as NavSection | null;
+    if (saved && VALID_SECTIONS.includes(saved)) return saved;
+  } catch {
+    // ignore
+  }
+  return 'all';
+}
+
 export default function App() {
   const initial = useMemo(() => loadInitialData(), []);
 
   // Completely decoupled data stores: pure Memos (notes) & standalone Todos (todos)
   const [notes, setNotes] = useState<Note[]>(initial.notes);
   const [todos, setTodos] = useState<TodoItem[]>(initial.todos);
-  const [settings, setSettings] = useState<AppSettings>(initial.settings);
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const s = initial.settings;
+    // Automatically keep browser notification switch permanently enabled once granted
+    if (
+      typeof Notification !== 'undefined' &&
+      Notification.permission === 'granted' &&
+      !s.notificationsDisabledByUser
+    ) {
+      return { ...s, notificationsEnabled: true };
+    }
+    return s;
+  });
   const [hasCreatedNote, setHasCreatedNote] = useState<boolean>(() =>
     loadHasCreatedNote(initial.notes)
   );
@@ -52,7 +78,9 @@ export default function App() {
     setHasCreatedNote(true);
   }, []);
 
-  const [activeSection, setActiveSection] = useState<NavSection>('all');
+  const [activeSection, setActiveSection] = useState<NavSection>(loadInitialSection);
+  const returnSectionRef = useRef<NavSection | null>(null);
+  const [todoInputFocusTick, setTodoInputFocusTick] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(() => {
@@ -98,6 +126,87 @@ export default function App() {
     confirmLabel: string;
     onConfirm: () => void;
   } | null>(null);
+
+  // Persist active tab & sync URL hash via replaceState (tabs are peer views, never Back traps!)
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_SECTION_KEY, activeSection);
+      if (!window.history.state?.mmOverlay) {
+        const nextHash = `#${activeSection}`;
+        if (window.location.hash !== nextHash) {
+          window.history.replaceState({ mmRoot: true, section: activeSection }, '', nextHash);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }, [activeSection]);
+
+  // Intercept iPhone edge-swipe Back / browser Back for overlays & mobile editor so staying on 待办 never bounces back to 备忘!
+  const hasOverlayOpen = Boolean(
+    reminderTargetRef ||
+      settingsOpen ||
+      exportTargetId ||
+      commandOpen ||
+      drawerOpen ||
+      confirmState ||
+      (isNarrowViewport && mobileEditorOpen)
+  );
+  const overlayPushedRef = useRef(false);
+  const overlayCloseRef = useRef<() => void>(() => {});
+  overlayCloseRef.current = () => {
+    if (confirmState) {
+      setConfirmState(null);
+    } else if (reminderTargetRef) {
+      setReminderTargetRef(null);
+    } else if (exportTargetId) {
+      setExportTargetId(null);
+    } else if (commandOpen) {
+      setCommandOpen(false);
+    } else if (settingsOpen) {
+      setSettingsOpen(false);
+    } else if (drawerOpen) {
+      setDrawerOpen(false);
+    } else if (mobileEditorOpen) {
+      setDraftNote(null);
+      setMobileEditorOpen(false);
+      if (returnSectionRef.current) {
+        setActiveSection(returnSectionRef.current);
+        returnSectionRef.current = null;
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (hasOverlayOpen && !overlayPushedRef.current) {
+      overlayPushedRef.current = true;
+      try {
+        window.history.pushState(
+          { mmOverlay: true, section: activeSection },
+          '',
+          window.location.hash || `#${activeSection}`
+        );
+      } catch {
+        // ignore
+      }
+    } else if (!hasOverlayOpen && overlayPushedRef.current) {
+      overlayPushedRef.current = false;
+      if (window.history.state?.mmOverlay) {
+        window.history.back();
+      }
+    }
+  }, [hasOverlayOpen, activeSection]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (overlayPushedRef.current) {
+        overlayPushedRef.current = false;
+        overlayCloseRef.current();
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 860px)');
@@ -420,8 +529,12 @@ export default function App() {
 
       discardedDraftRef.current = null;
       setDraftNote(freshDraft);
-      if (activeSection === 'trash' || activeSection === 'calendar' || activeSection === 'reminders') {
+      if (activeSection === 'calendar' || activeSection === 'reminders') {
+        returnSectionRef.current = activeSection;
         setActiveSection('all');
+      } else {
+        returnSectionRef.current = null;
+        if (activeSection === 'trash') setActiveSection('all');
       }
       setMobileEditorOpen(true);
     },
@@ -482,6 +595,10 @@ export default function App() {
     }
     setDraftNote(null);
     setMobileEditorOpen(false);
+    if (returnSectionRef.current) {
+      setActiveSection(returnSectionRef.current);
+      returnSectionRef.current = null;
+    }
   }, [draftNote, showToast]);
 
   // Pure Memo Quick Capture (never creates a todo!)
@@ -805,17 +922,60 @@ export default function App() {
     [settings.soundEnabled, showToast]
   );
 
-  const handleEnableNotifications = useCallback(async () => {
-    if (typeof Notification === 'undefined') return false;
-    try {
-      const perm = await Notification.requestPermission();
-      const granted = perm === 'granted';
-      setSettings((s) => ({ ...s, notificationsEnabled: granted }));
-      return granted;
-    } catch {
-      return false;
-    }
-  }, []);
+  const handleToggleNotifications = useCallback(
+    async (nextEnabled: boolean): Promise<{ ok: boolean; message?: string }> => {
+      if (!nextEnabled) {
+        setSettings((s) => ({
+          ...s,
+          notificationsEnabled: false,
+          notificationsDisabledByUser: true,
+        }));
+        return { ok: true, message: '已关闭系统通知（仍保留应用内响铃横幅）' };
+      }
+
+      if (typeof Notification === 'undefined') {
+        setSettings((s) => ({ ...s, notificationsEnabled: false }));
+        return {
+          ok: false,
+          message: '当前环境不支持系统通知，请从主屏图标打开后开启（当前使用应用内横幅）',
+        };
+      }
+
+      // Already permanently granted — toggle ON instantly without re-prompting!
+      if (Notification.permission === 'granted') {
+        setSettings((s) => ({
+          ...s,
+          notificationsEnabled: true,
+          notificationsDisabledByUser: false,
+        }));
+        return { ok: true, message: '系统通知已开启并永久生效' };
+      }
+
+      if (Notification.permission === 'denied') {
+        setSettings((s) => ({ ...s, notificationsEnabled: false }));
+        return {
+          ok: false,
+          message: '系统已拦截通知，请在浏览器或 iPhone 系统设置中允许通知',
+        };
+      }
+
+      try {
+        const perm = await Notification.requestPermission();
+        const granted = perm === 'granted';
+        setSettings((s) => ({
+          ...s,
+          notificationsEnabled: granted,
+          notificationsDisabledByUser: !granted,
+        }));
+        return granted
+          ? { ok: true, message: '已一次性授权，系统通知将永久生效' }
+          : { ok: false, message: '未授予通知权限，将使用应用内铃铛横幅提醒' };
+      } catch {
+        return { ok: false, message: '请求通知权限失败，将使用应用内铃铛横幅' };
+      }
+    },
+    []
+  );
 
   const buildBackupPayload = useCallback(() => {
     return JSON.stringify(
@@ -946,13 +1106,17 @@ export default function App() {
       setSelectedNoteId(noteId);
       setMobileEditorOpen(true);
       if (activeSection === 'calendar' || activeSection === 'reminders') {
+        returnSectionRef.current = activeSection;
         setActiveSection('all');
+      } else {
+        returnSectionRef.current = null;
       }
     },
     [activeSection]
   );
 
   const handleSelectSection = useCallback((section: NavSection) => {
+    returnSectionRef.current = null;
     setDraftNote(null);
     setActiveSection(section);
     setMobileEditorOpen(false);
@@ -1062,6 +1226,7 @@ export default function App() {
           <TasksHubView
             todos={todos}
             defaultSnoozeMinutes={settings.snoozeMinutes ?? 15}
+            focusInputTick={todoInputFocusTick}
             showSidebarToggle={!sidebarOpen || isNarrowViewport}
             onToggleSidebar={toggleSidebarHandler}
             onAddTodo={handleAddTodo}
@@ -1126,6 +1291,10 @@ export default function App() {
                   document.activeElement.blur();
                 }
                 setMobileEditorOpen(false);
+                if (returnSectionRef.current) {
+                  setActiveSection(returnSectionRef.current);
+                  returnSectionRef.current = null;
+                }
               }}
               onConfirmCreateDraft={handleConfirmCreateDraft}
               onCancelDraft={handleCancelDraft}
@@ -1150,7 +1319,13 @@ export default function App() {
             activeSection={activeSection}
             actionCount={counts.todoCount}
             onSelectSection={handleSelectSection}
-            onCreateNote={() => handleCreateNote()}
+            onCreateNote={() => {
+              if (activeSection === 'reminders') {
+                setTodoInputFocusTick((n) => n + 1);
+              } else {
+                handleCreateNote();
+              }
+            }}
           />
         )}
 
@@ -1160,7 +1335,7 @@ export default function App() {
           snoozeMinutes={settings.snoozeMinutes ?? 15}
           notificationsEnabled={settings.notificationsEnabled}
           onChangeSnoozeMinutes={(mins) => setSettings((prev) => ({ ...prev, snoozeMinutes: mins }))}
-          onEnableNotifications={handleEnableNotifications}
+          onToggleNotifications={handleToggleNotifications}
           onSaveReminder={handleSaveReminder}
           onSnoozeTo={handleSnoozeTo}
           onClearReminder={handleClearReminder}
@@ -1189,6 +1364,7 @@ export default function App() {
           noteCount={counts.all}
           todoCount={todos.length}
           onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+          onToggleNotifications={handleToggleNotifications}
           onExportBackup={handleExportBackup}
           onCopyBackupJson={handleCopyBackupJson}
           onImportBackup={handleImportBackup}

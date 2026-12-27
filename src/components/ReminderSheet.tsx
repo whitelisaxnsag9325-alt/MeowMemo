@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { BellOff, BellRing, Check, Clock, Repeat } from 'lucide-react';
+import { BellOff, Check, Clock, Repeat } from 'lucide-react';
 import { REPEAT_LABELS, ReminderTarget, RepeatCadence } from '../types/memo';
 import { GoldenBellIcon } from './icons/MeowArtwork';
 
@@ -9,7 +9,7 @@ interface ReminderSheetProps {
   snoozeMinutes: number;
   notificationsEnabled: boolean;
   onChangeSnoozeMinutes: (mins: number) => void;
-  onEnableNotifications: () => Promise<boolean>;
+  onToggleNotifications: (nextEnabled: boolean) => Promise<{ ok: boolean; message?: string }>;
   onSaveReminder: (kind: 'note' | 'todo', id: string, dueAt: number, repeat: RepeatCadence) => void;
   onSnoozeTo: (kind: 'note' | 'todo', id: string, targetTs: number, label: string) => void;
   onClearReminder: (kind: 'note' | 'todo', id: string) => void;
@@ -37,7 +37,7 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
   snoozeMinutes,
   notificationsEnabled,
   onChangeSnoozeMinutes,
-  onEnableNotifications,
+  onToggleNotifications,
   onSaveReminder,
   onSnoozeTo,
   onClearReminder,
@@ -346,7 +346,7 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
                   </div>
                 </div>
 
-                {/* Transparent In-Context Browser Notification Permission (Responsibility principle) */}
+                {/* Permanent One-Time System Notification Toggle Switch */}
                 <div
                   style={{
                     padding: '12px 14px',
@@ -358,28 +358,33 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
                     gap: 12,
                   }}
                 >
-                  <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
                     <strong style={{ display: 'block', color: 'var(--ink-primary)', marginBottom: 2 }}>
-                      浏览器系统通知
+                      系统通知提醒
                     </strong>
-                    <span>仅在提醒到点时向你发出桌面提示，不会上传任何数据。</span>
+                    <span>
+                      {notificationsEnabled
+                        ? '已永久授权生效，到点自动提醒（无需重复开启）'
+                        : '开启一次即可永久生效，到点推送提醒'}
+                    </span>
                     {notifyStatus && (
-                      <div style={{ color: 'var(--accent)', marginTop: 4, fontWeight: 500 }}>
+                      <div style={{ color: 'var(--accent)', marginTop: 4, fontWeight: 550 }}>
                         {notifyStatus}
                       </div>
                     )}
                   </div>
                   <button
                     type="button"
-                    className="btn-secondary"
-                    style={{ flexShrink: 0, fontSize: '0.78rem', minHeight: 32 }}
+                    role="switch"
+                    aria-checked={notificationsEnabled}
+                    aria-label="系统通知提醒开关"
+                    className="ios-switch"
                     onClick={async () => {
-                      const ok = await onEnableNotifications();
-                      setNotifyStatus(ok ? '已开启系统通知权限' : '当前浏览器未授予通知权限，将使用应用内铃铛横幅');
+                      const res = await onToggleNotifications(!notificationsEnabled);
+                      setNotifyStatus(res.message ?? '');
                     }}
                   >
-                    <BellRing size={14} />
-                    <span>{notificationsEnabled ? '已开启' : '开启'}</span>
+                    <span className="ios-switch-thumb" aria-hidden="true" />
                   </button>
                 </div>
 

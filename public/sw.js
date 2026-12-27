@@ -1,5 +1,5 @@
-/* MeowMemo Offline Service Worker — v1.0.0.7 */
-const CACHE_NAME = 'meowmemo-offline-v1.0.0.7';
+/* MeowMemo Offline Service Worker — v1.0.0.8 */
+const CACHE_NAME = 'meowmemo-offline-v1.0.0.8';
 const CORE_ASSETS = [
   './',
   './index.html',

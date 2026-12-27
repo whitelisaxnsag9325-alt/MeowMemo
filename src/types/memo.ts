@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.0.7';
+export const APP_VERSION = '1.0.0.8';
 export const APP_NAME_ZH = '喵喵备忘';
 export const APP_NAME_EN = 'MeowMemo';
 export const APP_TAGLINE = 'Notepad & Reminder';
@@ -76,6 +76,7 @@ export interface AppSettings {
   textScale: TextScale;
   soundEnabled: boolean;
   notificationsEnabled: boolean;
+  notificationsDisabledByUser?: boolean;
   passcodeHash?: string;
   defaultPaperTone: PaperTone;
   defaultPaperPattern: PaperPattern;

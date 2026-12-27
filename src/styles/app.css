@@ -971,6 +971,56 @@ select {
   flex: 1;
 }
 
+/* Authentic Apple iOS Toggle Switch (51x31pt GPU spring thumb) */
+.ios-switch {
+  position: relative;
+  width: 51px;
+  height: 31px;
+  border-radius: 999px;
+  border: none;
+  padding: 2px;
+  background: color-mix(in srgb, var(--ink-primary) 18%, transparent);
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  transition: background-color 200ms var(--ease-ios-sheet);
+}
+
+.ios-switch[aria-checked="true"] {
+  background: #34C759;
+}
+
+:root[data-theme="dark"] .ios-switch[aria-checked="true"] {
+  background: #30D158;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ios-switch[aria-checked="true"] {
+    background: #30D158;
+  }
+}
+
+.ios-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ios-switch-thumb {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2), 0 0.5px 1px rgba(0, 0, 0, 0.12);
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  transition: transform 240ms var(--ease-ios-sheet);
+}
+
+.ios-switch[aria-checked="true"] .ios-switch-thumb {
+  transform: translate3d(20px, 0, 0);
+}
+
 /* Native 120fps iOS View Enter Keyframes (GPU transform + opacity only) */
 @keyframes iosViewSlideIn {
   from {

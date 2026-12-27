@@ -44,33 +44,33 @@ export const GoldenBellIcon: React.FC<{
       {showSoundArcs && (
         <>
           <path
-            d="M4.6 6.8C3.5 8.2 3 9.9 3.1 11.7"
+            d="M4.4 6.6C3.2 8.1 2.7 9.9 2.9 11.9"
             stroke="currentColor"
-            strokeWidth="1.55"
+            strokeWidth="1.7"
             strokeLinecap="round"
-            opacity={ringing ? 0.95 : 0.65}
+            opacity={ringing ? 0.98 : 0.72}
           />
           <path
-            d="M19.4 6.8C20.5 8.2 21 9.9 20.9 11.7"
+            d="M19.6 6.6C20.8 8.1 21.3 9.9 21.1 11.9"
             stroke="currentColor"
-            strokeWidth="1.55"
+            strokeWidth="1.7"
             strokeLinecap="round"
-            opacity={ringing ? 0.95 : 0.65}
+            opacity={ringing ? 0.98 : 0.72}
           />
         </>
       )}
       <path
-        d="M12 3.4C8.9 3.4 6.8 5.8 6.8 9.1V12.7C6.8 13.8 6.2 14.9 5.3 15.6C4.9 15.9 5.1 16.5 5.6 16.5H18.4C18.9 16.5 19.1 15.9 18.7 15.6C17.8 14.9 17.2 13.8 17.2 12.7V9.1C17.2 5.8 15.1 3.4 12 3.4Z"
+        d="M12 3.2C8.8 3.2 6.6 5.7 6.6 9.1V12.7C6.6 13.8 6 14.9 5.1 15.6C4.7 15.9 4.9 16.6 5.4 16.6H18.6C19.1 16.6 19.3 15.9 18.9 15.6C18 14.9 17.4 13.8 17.4 12.7V9.1C17.4 5.7 15.2 3.2 12 3.2Z"
         fill={filled ? 'currentColor' : 'none'}
-        fillOpacity={filled ? 0.14 : 0}
+        fillOpacity={filled ? 0.16 : 0}
         stroke="currentColor"
-        strokeWidth="1.75"
+        strokeWidth="1.9"
         strokeLinejoin="round"
       />
       <path
-        d="M10.2 19.3C10.6 20.1 11.2 20.5 12 20.5C12.8 20.5 13.4 20.1 13.8 19.3"
+        d="M10.1 19.4C10.5 20.2 11.2 20.7 12 20.7C12.8 20.7 13.5 20.2 13.9 19.4"
         stroke="currentColor"
-        strokeWidth="1.75"
+        strokeWidth="1.9"
         strokeLinecap="round"
       />
     </motion.svg>

@@ -1,4 +1,4 @@
-# 喵喵备忘 MeowMemo (`v1.0.0.7`)
+# 喵喵备忘 MeowMemo (`v1.0.0.8`)
 
 > **Notepad & Reminder** — 简洁、大按钮、高实用的手帐纸感记事与提醒空间，遵循 Apple Human Interface Guidelines（Liquid Glass）。
 
@@ -12,5 +12,5 @@
 
 ## 版本与在线访问
 
-- **版本号**：`1.0.0.7`（四段版本号按满十进一规则递增）
+- **版本号**：`1.0.0.8`（四段版本号按满十进一规则递增）
 - **在线体验**：https://whitelisaxnsag9325-alt.github.io/MeowMemo/

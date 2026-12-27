@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, CheckCircle2, Clock, Menu, Plus, Trash2 } from 'lucide-react';
 import { TodoItem } from '../types/memo';
@@ -10,6 +10,7 @@ import { SwipeableNoteRow } from './SwipeableNoteRow';
 interface TasksHubViewProps {
   todos: TodoItem[];
   defaultSnoozeMinutes: number;
+  focusInputTick?: number;
   showSidebarToggle: boolean;
   onToggleSidebar: () => void;
   onAddTodo: (text: string, dueAt?: number) => void;
@@ -24,6 +25,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = React.memo(
   ({
     todos,
     defaultSnoozeMinutes,
+    focusInputTick = 0,
     showSidebarToggle,
     onToggleSidebar,
     onAddTodo,
@@ -37,6 +39,14 @@ export const TasksHubView: React.FC<TasksHubViewProps> = React.memo(
     const [showCompleted, setShowCompleted] = useState(false);
     const [snoozeOpenId, setSnoozeOpenId] = useState<string | null>(null);
     const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+      if (focusInputTick > 0) {
+        inputRef.current?.focus();
+        inputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, [focusInputTick]);
 
     const buildSnoozeOptions = (baseTs: number) => {
       const start = Math.max(Date.now(), baseTs);
@@ -143,6 +153,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = React.memo(
           <form className="hub-card" onSubmit={handleSubmit} style={{ padding: '14px 18px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <input
+                ref={inputRef}
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -176,8 +187,11 @@ export const TasksHubView: React.FC<TasksHubViewProps> = React.memo(
 
             {parsed.timeLabel && (
               <div style={{ marginTop: 8 }}>
-                <span className="card-meta-pill is-reminder">
-                  <GoldenBellIcon size={14} filled />
+                <span
+                  className="card-meta-pill is-reminder"
+                  style={{ padding: '4px 12px', fontSize: '0.84rem', gap: 6 }}
+                >
+                  <GoldenBellIcon size={17} filled />
                   <span>响铃提醒：{parsed.timeLabel}</span>
                 </span>
               </div>
@@ -237,7 +251,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = React.memo(
                           contain: 'layout style',
                         }}
                       >
-                        {/* Refined Rose-Bronze Hairline Ringing Bell + Snooze Above Todo */}
+                        {/* Refined Enlarged Rose-Bronze Hairline Ringing Bell + Snooze Above Todo */}
                         {reminderInfo && activeReminder && (
                           <div
                             style={{
@@ -255,11 +269,17 @@ export const TasksHubView: React.FC<TasksHubViewProps> = React.memo(
                               className={`card-meta-pill tabular-nums ${
                                 reminderInfo.overdue ? 'is-overdue' : 'is-reminder'
                               }`}
-                              style={{ cursor: 'pointer', padding: '2px 9px', fontSize: '0.78rem' }}
+                              style={{
+                                cursor: 'pointer',
+                                padding: '4px 12px',
+                                minHeight: 32,
+                                fontSize: '0.84rem',
+                                gap: 6,
+                              }}
                               title="调整提醒时间"
                             >
                               <GoldenBellIcon
-                                size={14}
+                                size={18}
                                 filled
                                 ringing={reminderInfo.soon || reminderInfo.overdue}
                               />
@@ -281,12 +301,14 @@ export const TasksHubView: React.FC<TasksHubViewProps> = React.memo(
                                 border: '1px solid var(--border-subtle)',
                                 background: 'transparent',
                                 cursor: 'pointer',
-                                padding: '2px 9px',
-                                fontSize: '0.76rem',
+                                padding: '4px 11px',
+                                minHeight: 32,
+                                fontSize: '0.82rem',
+                                gap: 5,
                                 color: 'var(--ink-secondary)',
                               }}
                             >
-                              <Clock size={12} />
+                              <Clock size={14} />
                               <span>稍后提醒</span>
                             </button>
 
@@ -361,16 +383,27 @@ export const TasksHubView: React.FC<TasksHubViewProps> = React.memo(
                             type="button"
                             className="glass-btn"
                             style={{
-                              minWidth: 38,
-                              minHeight: 38,
-                              padding: 6,
-                              color: activeReminder ? 'var(--signal-bell)' : 'var(--ink-tertiary)',
+                              minWidth: 44,
+                              minHeight: 44,
+                              padding: 0,
+                              borderRadius: 13,
+                              background: activeReminder
+                                ? 'var(--signal-bell-soft)'
+                                : 'var(--surface-secondary)',
+                              border: activeReminder
+                                ? '1px solid var(--signal-bell-border)'
+                                : '1px solid var(--border-subtle)',
+                              color: activeReminder ? 'var(--signal-bell)' : 'var(--ink-secondary)',
                             }}
                             onClick={() => onOpenTodoReminder(todo.id)}
                             title={activeReminder ? '调整提醒' : '设定提醒'}
                             aria-label={activeReminder ? '调整提醒' : '设定提醒'}
                           >
-                            <GoldenBellIcon size={17} filled={Boolean(activeReminder)} />
+                            <GoldenBellIcon
+                              size={22}
+                              filled={Boolean(activeReminder)}
+                              ringing={Boolean(reminderInfo && (reminderInfo.soon || reminderInfo.overdue))}
+                            />
                           </button>
                         </div>
                       </div>

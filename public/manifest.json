@@ -3,7 +3,7 @@
   "name": "MeowMemo",
   "short_name": "MeowMemo",
   "description": "MeowMemo — 喵喵备忘 Notepad & Reminder，支持离线缓存与本地隐私备份",
-  "version": "1.0.0.7",
+  "version": "1.0.0.8",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
