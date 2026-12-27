@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.0.5';
+export const APP_VERSION = '1.0.0.6';
 export const APP_NAME_ZH = '喵喵备忘';
 export const APP_NAME_EN = 'MeowMemo';
 export const APP_TAGLINE = 'Notepad & Reminder';

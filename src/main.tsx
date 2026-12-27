@@ -10,6 +10,33 @@ if (typeof document !== 'undefined') {
   // Prevent iOS Safari pinch/gesture zoom without interfering with taps or scrolling
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
+  // Prevent accidental long-press text selection & iOS copy callout outside editable fields
+  const isEditableTarget = (target: EventTarget | null): boolean => {
+    const el =
+      target instanceof Element
+        ? target
+        : target instanceof Node
+          ? target.parentElement
+          : null;
+    if (!el) return false;
+    return Boolean(
+      el.closest(
+        'input:not([type="button"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), textarea, [contenteditable="true"], .selectable-text'
+      )
+    );
+  };
+
+  document.addEventListener('selectstart', (e) => {
+    if (!isEditableTarget(e.target)) {
+      e.preventDefault();
+    }
+  });
+  document.addEventListener('contextmenu', (e) => {
+    if (window.matchMedia('(pointer: coarse)').matches && !isEditableTarget(e.target)) {
+      e.preventDefault();
+    }
+  });
+
   // Distinguish keyboard vs pointer/touch modality so keyboard Tab gets crisp focus rings
   // while mouse/touch taps NEVER leave sticky pink focus borders on cards or buttons
   const setKeyboardMode = (e: KeyboardEvent) => {

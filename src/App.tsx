@@ -122,12 +122,51 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement;
-    if (settings.appearance === 'system') {
-      root.removeAttribute('data-theme');
-    } else {
-      root.setAttribute('data-theme', settings.appearance);
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+
+    const syncThemeChrome = () => {
+      const isDark =
+        settings.appearance === 'dark' || (settings.appearance === 'system' && mq.matches);
+      const themeColor = isDark ? '#191412' : '#FAF3EC';
+      const colorScheme = isDark ? 'dark' : 'light';
+
+      if (settings.appearance === 'system') {
+        root.removeAttribute('data-theme');
+      } else {
+        root.setAttribute('data-theme', settings.appearance);
+      }
+      root.setAttribute('data-text-scale', settings.textScale);
+      root.style.backgroundColor = themeColor;
+      root.style.colorScheme = colorScheme;
+      if (document.body) {
+        document.body.style.backgroundColor = themeColor;
+      }
+
+      // Force iOS Safari & Home-Screen PWA to repaint top status bar / Dynamic Island immediately
+      document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
+      const freshThemeMeta = document.createElement('meta');
+      freshThemeMeta.name = 'theme-color';
+      freshThemeMeta.id = 'meta-theme-color';
+      freshThemeMeta.content = themeColor;
+      document.head.appendChild(freshThemeMeta);
+
+      let schemeMeta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+      if (!schemeMeta) {
+        schemeMeta = document.createElement('meta');
+        schemeMeta.name = 'color-scheme';
+        document.head.appendChild(schemeMeta);
+      }
+      schemeMeta.content = colorScheme;
+    };
+
+    syncThemeChrome();
+
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', syncThemeChrome);
+      return () => mq.removeEventListener('change', syncThemeChrome);
     }
-    root.setAttribute('data-text-scale', settings.textScale);
+    mq.addListener(syncThemeChrome);
+    return () => mq.removeListener(syncThemeChrome);
   }, [settings.appearance, settings.textScale]);
 
   const showToast = useCallback((msg: string, withUndo = false) => {

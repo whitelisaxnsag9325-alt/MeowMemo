@@ -271,6 +271,7 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
           mode = 'horizontal';
           phys.current.dragging = true;
           phys.current.didDrag = true;
+          window.getSelection?.()?.removeAllRanges();
           // Zero-jump lock origin: motion begins smoothly from current x without jumping 6px!
           originX = clientX - phys.current.x;
           lastX = clientX;
@@ -414,7 +415,11 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
   };
 
   return (
-    <div ref={shellRef} className="swipe-row-shell">
+    <div
+      ref={shellRef}
+      className="swipe-row-shell"
+      onContextMenu={(e) => e.preventDefault()}
+    >
       {/* Elastic iOS Rounded Trailing Red Delete Pill */}
       {!disabled && (
         <div

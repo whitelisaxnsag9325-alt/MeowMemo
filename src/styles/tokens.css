@@ -126,6 +126,7 @@
    ========================================================================== */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --surface-desk: #191412;
     --surface-desk-accent: #241B18;
     --surface-content: #231D1A;
