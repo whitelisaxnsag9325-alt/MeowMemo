@@ -1,25 +1,27 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 
 /* ==========================================================================
-   Apple HIG Calibrated Swipe-to-Delete Row (gestures.md & lists-and-tables.md)
-   - Dead zone: 10px horizontal & |dx| > |dy| * 1.35 (never fights vertical scroll)
-   - Standard trailing destructive reveal width: 84px (>= 44pt target floor)
-   - Snap-open threshold: 40px (~48%) or flick velocity <= -0.35 px/ms
-   - Full-swipe commit threshold: max(175px, 56% of row width) with progressive
-     visual cue ("删除" -> "松手删除") + gentle haptic tick when available
-   - Only ONE row open at a time (controlled via isOpen / onOpenChange)
+   Native-Grade iOS Spring Swipe-to-Delete (Zero React re-renders during drag)
+   - Direct DOM transform/width/scale updates at native 60-120fps
+   - Native touchstart/touchmove({ passive: false }) after 6px horizontal lock
+     so iOS Safari / WeChat never cancels mid-swipe AND vertical scroll stays native
+   - Zero-jump lock origin (starts seamlessly from 0.0px after directional lock)
+   - True damped harmonic spring physics seeded with live release velocity
+   - Elastic iOS rounded red pill reveal + full-swipe rubber-band & haptic cue
    ========================================================================== */
 
-export const SWIPE_METRICS = {
-  lockThresholdPx: 10,
-  horizontalRatio: 1.35,
-  revealWidthPx: 84,
-  snapOpenPx: 40,
-  flickVelocityPxMs: 0.35,
-  fullSwipeRatio: 0.56,
-  fullSwipeMinPx: 175,
-  rubberBandFactor: 0.65,
+export const SWIPE_PHYSICS = {
+  lockPx: 6,
+  horizontalRatio: 1.15,
+  revealWidth: 84,
+  pillGap: 8,
+  snapOpenPx: 36,
+  flickVelocityPxMs: 0.28,
+  fullSwipeRatio: 0.54,
+  fullSwipeMinPx: 168,
+  springStiffness: 380,
+  springDamping: 34,
 } as const;
 
 interface SwipeableNoteRowProps {
@@ -39,254 +41,415 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
   onTap,
   children,
 }) => {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [offsetX, setOffsetX] = useState<number>(isOpen ? -SWIPE_METRICS.revealWidthPx : 0);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isCommitting, setIsCommitting] = useState(false);
-  const [fullArmed, setFullArmed] = useState(false);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const fgRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
+  const iconWrapRef = useRef<HTMLSpanElement>(null);
+  const labelRef = useRef<HTMLSpanElement>(null);
 
-  const dragRef = useRef<{
-    pointerId: number | null;
-    startX: number;
-    startY: number;
-    startOffset: number;
-    startTime: number;
-    lastX: number;
-    lastTime: number;
-    mode: 'idle' | 'pending' | 'horizontal' | 'vertical';
-    didMove: boolean;
-    fullThreshold: number;
-    armedHapticFired: boolean;
-  }>({
-    pointerId: null,
-    startX: 0,
-    startY: 0,
-    startOffset: 0,
-    startTime: 0,
-    lastX: 0,
-    lastTime: 0,
-    mode: 'idle',
-    didMove: false,
-    fullThreshold: SWIPE_METRICS.fullSwipeMinPx,
-    armedHapticFired: false,
+  const [actionInteractive, setActionInteractive] = useState(isOpen);
+
+  // Mutable physics state (zero React setState on drag frames!)
+  const phys = useRef({
+    x: isOpen ? -SWIPE_PHYSICS.revealWidth : 0,
+    vx: 0, // px / sec for spring integrator
+    rafId: 0,
+    dragging: false,
+    committing: false,
+    armed: false,
+    didDrag: false,
+    isOpen,
+    onOpenChange,
+    onDelete,
+    disabled,
   });
 
-  // Sync external controlled open state (ensures only 1 row stays open at a time)
-  useEffect(() => {
-    if (!isDragging && !isCommitting) {
-      setOffsetX(isOpen ? -SWIPE_METRICS.revealWidthPx : 0);
-      setFullArmed(false);
+  phys.current.isOpen = isOpen;
+  phys.current.onOpenChange = onOpenChange;
+  phys.current.onDelete = onDelete;
+  phys.current.disabled = disabled;
+
+  const stopSpring = useCallback(() => {
+    if (phys.current.rafId) {
+      cancelAnimationFrame(phys.current.rafId);
+      phys.current.rafId = 0;
     }
-  }, [isOpen, isDragging, isCommitting]);
+  }, []);
 
-  const commitDelete = () => {
-    if (isCommitting) return;
-    setIsCommitting(true);
-    const width = containerRef.current?.offsetWidth ?? 360;
-    setOffsetX(-width - 16);
-    onOpenChange(false);
-    window.setTimeout(() => {
-      onDelete();
-    }, 170);
-  };
+  const applyVisuals = useCallback((x: number, armed: boolean) => {
+    const fg = fgRef.current;
+    const pill = pillRef.current;
+    const iconWrap = iconWrapRef.current;
+    const label = labelRef.current;
+    if (!fg) return;
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || isCommitting) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    fg.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
 
-    // Don't hijack clicks on nested buttons like the folded-ear corner toggle
-    const target = e.target as HTMLElement;
-    if (target.closest('button')) return;
+    if (pill) {
+      const exposed = Math.max(0, -x);
+      const pillW = Math.max(0, exposed - SWIPE_PHYSICS.pillGap);
+      const progress = Math.min(1, exposed / SWIPE_PHYSICS.revealWidth);
+      pill.style.width = `${pillW.toFixed(1)}px`;
+      pill.style.opacity = exposed > 2 ? `${Math.min(1, progress * 1.45).toFixed(3)}` : '0';
+      pill.classList.toggle('is-armed', armed);
 
-    const width = containerRef.current?.offsetWidth ?? 360;
-    const now = performance.now();
-    dragRef.current = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startOffset: isOpen ? -SWIPE_METRICS.revealWidthPx : 0,
-      startTime: now,
-      lastX: e.clientX,
-      lastTime: now,
-      mode: 'pending',
-      didMove: false,
-      fullThreshold: Math.max(
-        SWIPE_METRICS.fullSwipeMinPx,
-        Math.round(width * SWIPE_METRICS.fullSwipeRatio)
-      ),
-      armedHapticFired: false,
-    };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const state = dragRef.current;
-    if (state.pointerId !== e.pointerId || state.mode === 'idle' || state.mode === 'vertical') {
-      return;
+      if (iconWrap) {
+        const scale = armed ? 1.18 : 0.72 + 0.28 * progress;
+        iconWrap.style.transform = `scale(${scale.toFixed(3)})`;
+      }
+      if (label) {
+        label.textContent = armed ? '松手删除' : '删除';
+        label.style.opacity = exposed > 42 ? '1' : '0';
+      }
     }
+  }, []);
 
-    const dx = e.clientX - state.startX;
-    const dy = e.clientY - state.startY;
-    const absX = Math.abs(dx);
-    const absY = Math.abs(dy);
+  const animateSpringTo = useCallback(
+    (targetX: number, initialVxPxPerSec: number, onComplete?: () => void) => {
+      stopSpring();
 
-    if (state.mode === 'pending') {
-      if (absY > SWIPE_METRICS.lockThresholdPx && absY >= absX) {
-        state.mode = 'vertical';
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) {
+        phys.current.x = targetX;
+        phys.current.vx = 0;
+        applyVisuals(targetX, false);
+        onComplete?.();
         return;
       }
-      if (absX >= SWIPE_METRICS.lockThresholdPx && absX > absY * SWIPE_METRICS.horizontalRatio) {
-        // Ignore rightward drag when row is already closed (preserves iOS edge-swipe back)
-        if (!isOpen && dx > 0) {
-          state.mode = 'vertical';
+
+      let x = phys.current.x;
+      let v = initialVxPxPerSec;
+      let lastTs = performance.now();
+
+      const step = (now: number) => {
+        const dt = Math.min(0.032, Math.max(0.001, (now - lastTs) / 1000));
+        lastTs = now;
+
+        const force = -SWIPE_PHYSICS.springStiffness * (x - targetX);
+        const damper = -SWIPE_PHYSICS.springDamping * v;
+        const acc = force + damper;
+        v += acc * dt;
+        x += v * dt;
+
+        phys.current.x = x;
+        phys.current.vx = v;
+        applyVisuals(x, phys.current.armed);
+
+        if (Math.abs(x - targetX) < 0.35 && Math.abs(v) < 8) {
+          phys.current.x = targetX;
+          phys.current.vx = 0;
+          phys.current.rafId = 0;
+          applyVisuals(targetX, false);
+          onComplete?.();
           return;
         }
-        state.mode = 'horizontal';
-        state.didMove = true;
-        setIsDragging(true);
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          // ignore capture failure
+        phys.current.rafId = requestAnimationFrame(step);
+      };
+
+      phys.current.rafId = requestAnimationFrame(step);
+    },
+    [applyVisuals, stopSpring]
+  );
+
+  const commitDelete = useCallback(
+    (initialVxPxPerSec = -900) => {
+      if (phys.current.committing) return;
+      phys.current.committing = true;
+      phys.current.armed = true;
+      setActionInteractive(false);
+      phys.current.onOpenChange(false);
+
+      const shell = shellRef.current;
+      const width = shell?.offsetWidth ?? 360;
+
+      // Glide card smoothly out, then collapse height cleanly
+      animateSpringTo(-width - 20, Math.min(-750, initialVxPxPerSec), () => {
+        if (shell) {
+          shell.style.height = `${shell.offsetHeight}px`;
+          shell.style.transition = 'height 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 130ms ease';
+          requestAnimationFrame(() => {
+            shell.style.height = '0px';
+            shell.style.opacity = '0';
+          });
+          window.setTimeout(() => phys.current.onDelete(), 155);
+        } else {
+          phys.current.onDelete();
         }
-      } else {
-        return;
-      }
+      });
+    },
+    [animateSpringTo]
+  );
+
+  // Sync external controlled open/closed state (ensures only 1 row stays open)
+  useEffect(() => {
+    if (phys.current.dragging || phys.current.committing) return;
+    const target = isOpen ? -SWIPE_PHYSICS.revealWidth : 0;
+    setActionInteractive(isOpen);
+    if (Math.abs(phys.current.x - target) > 0.5) {
+      animateSpringTo(target, 0);
+    } else {
+      applyVisuals(target, false);
     }
+  }, [isOpen, animateSpringTo, applyVisuals]);
 
-    if (state.mode === 'horizontal') {
-      const rawOffset = state.startOffset + dx;
-      // Clamp rightward at 0px; apply natural Apple rubber-band past reveal width
-      let nextOffset: number;
+  useEffect(() => stopSpring, [stopSpring]);
+
+  // Native Touch + Mouse Gesture Engine (0ms delay, passive:false only after horizontal lock)
+  useEffect(() => {
+    const fg = fgRef.current;
+    if (!fg) return;
+
+    let active = false;
+    let mode: 'idle' | 'pending' | 'horizontal' | 'vertical' = 'idle';
+    let startX = 0;
+    let startY = 0;
+    let originX = 0;
+    let lastX = 0;
+    let lastTs = 0;
+    let smoothVxPxMs = 0;
+    let fullThreshold: number = SWIPE_PHYSICS.fullSwipeMinPx;
+
+    const mapRubberOffset = (rawOffset: number): number => {
       if (rawOffset >= 0) {
-        nextOffset = 0;
-      } else if (rawOffset >= -SWIPE_METRICS.revealWidthPx) {
-        nextOffset = rawOffset;
-      } else {
-        const extra = rawOffset + SWIPE_METRICS.revealWidthPx;
-        nextOffset = -SWIPE_METRICS.revealWidthPx + extra * SWIPE_METRICS.rubberBandFactor;
+        // Gentle rightward micro-resistance when closing past 0
+        return 0;
+      }
+      if (rawOffset >= -SWIPE_PHYSICS.revealWidth) {
+        return rawOffset;
+      }
+      const extra = -(rawOffset + SWIPE_PHYSICS.revealWidth);
+      // Smooth elastic tension beyond reveal width
+      const resistance = extra <= 110 ? extra * 0.82 : 110 * 0.82 + (extra - 110) * 0.45;
+      return -(SWIPE_PHYSICS.revealWidth + resistance);
+    };
+
+    const startGesture = (clientX: number, clientY: number, target: EventTarget | null) => {
+      if (phys.current.disabled || phys.current.committing) return false;
+      if (target instanceof HTMLElement && target.closest('button')) return false;
+
+      stopSpring();
+      active = true;
+      mode = 'pending';
+      startX = clientX;
+      startY = clientY;
+      originX = clientX - phys.current.x;
+      lastX = clientX;
+      lastTs = performance.now();
+      smoothVxPxMs = 0;
+
+      const width = shellRef.current?.offsetWidth ?? 360;
+      fullThreshold = Math.max(
+        SWIPE_PHYSICS.fullSwipeMinPx,
+        Math.round(width * SWIPE_PHYSICS.fullSwipeRatio)
+      );
+      return true;
+    };
+
+    const moveGesture = (clientX: number, clientY: number, preventDefault?: () => void) => {
+      if (!active || mode === 'idle' || mode === 'vertical') return;
+
+      const dx = clientX - startX;
+      const dy = clientY - startY;
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+
+      if (mode === 'pending') {
+        if (absY >= SWIPE_PHYSICS.lockPx && absY >= absX) {
+          mode = 'vertical';
+          active = false;
+          return;
+        }
+        if (absX >= SWIPE_PHYSICS.lockPx && absX > absY * SWIPE_PHYSICS.horizontalRatio) {
+          // Ignore rightward drag from closed state (preserves iOS edge-swipe back)
+          if (phys.current.x >= -1 && dx > 0) {
+            mode = 'vertical';
+            active = false;
+            return;
+          }
+          mode = 'horizontal';
+          phys.current.dragging = true;
+          phys.current.didDrag = true;
+          // Zero-jump lock origin: motion begins smoothly from current x without jumping 6px!
+          originX = clientX - phys.current.x;
+          lastX = clientX;
+          lastTs = performance.now();
+        } else {
+          return;
+        }
       }
 
-      const armed = -nextOffset >= state.fullThreshold;
-      if (armed !== state.armedHapticFired) {
-        state.armedHapticFired = armed;
-        setFullArmed(armed);
-        if (armed && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-          try {
-            navigator.vibrate(12);
-          } catch {
-            // ignore
+      if (mode === 'horizontal') {
+        preventDefault?.();
+
+        const now = performance.now();
+        const dt = Math.max(1, now - lastTs);
+        const instVx = (clientX - lastX) / dt;
+        smoothVxPxMs = smoothVxPxMs * 0.55 + instVx * 0.45;
+        lastX = clientX;
+        lastTs = now;
+
+        const nextX = mapRubberOffset(clientX - originX);
+        const nextArmed = -nextX >= fullThreshold;
+
+        if (nextArmed !== phys.current.armed) {
+          phys.current.armed = nextArmed;
+          if (nextArmed && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try {
+              navigator.vibrate(10);
+            } catch {
+              // ignore
+            }
           }
         }
+
+        phys.current.x = nextX;
+        applyVisuals(nextX, nextArmed);
+      }
+    };
+
+    const endGesture = () => {
+      if (!active) return;
+      const wasHorizontal = mode === 'horizontal';
+      active = false;
+      mode = 'idle';
+
+      if (!wasHorizontal) return;
+      phys.current.dragging = false;
+
+      // Decay velocity if finger paused > 75ms before releasing (matches UIKit)
+      const pauseMs = performance.now() - lastTs;
+      const releaseVxPxMs = pauseMs > 75 ? 0 : smoothVxPxMs;
+      const releaseVxPxSec = Math.max(-2400, Math.min(2400, releaseVxPxMs * 1000));
+      const dist = -phys.current.x;
+
+      // Full-swipe commit
+      if (dist >= fullThreshold || (dist >= fullThreshold * 0.78 && releaseVxPxMs <= -0.85)) {
+        commitDelete(releaseVxPxSec);
+        return;
       }
 
-      state.lastX = e.clientX;
-      state.lastTime = performance.now();
-      setOffsetX(nextOffset);
-    }
-  };
+      phys.current.armed = false;
 
-  const finishGesture = (e: React.PointerEvent<HTMLDivElement>) => {
-    const state = dragRef.current;
-    if (state.pointerId !== e.pointerId) return;
+      // Snap open or closed using position + live flick momentum
+      const shouldOpen =
+        releaseVxPxMs <= -SWIPE_PHYSICS.flickVelocityPxMs ||
+        (releaseVxPxMs < SWIPE_PHYSICS.flickVelocityPxMs && dist >= SWIPE_PHYSICS.snapOpenPx);
 
-    const wasHorizontal = state.mode === 'horizontal';
-    state.pointerId = null;
-    state.mode = 'idle';
-
-    if (!wasHorizontal) return;
-
-    try {
-      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-        e.currentTarget.releasePointerCapture(e.pointerId);
+      if (shouldOpen) {
+        setActionInteractive(true);
+        phys.current.onOpenChange(true);
+        animateSpringTo(-SWIPE_PHYSICS.revealWidth, releaseVxPxSec);
+      } else {
+        setActionInteractive(false);
+        phys.current.onOpenChange(false);
+        animateSpringTo(0, releaseVxPxSec);
       }
-    } catch {
-      // ignore
-    }
+    };
 
-    setIsDragging(false);
+    // Native Touch Listeners (silky smooth on iOS Safari, WeChat & Android Chrome)
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      startGesture(t.clientX, t.clientY, e.target);
+    };
 
-    const elapsed = Math.max(16, performance.now() - state.startTime);
-    const velocity = (e.clientX - state.startX) / elapsed; // negative = leftward flick
-    const dist = -offsetX;
+    const onTouchMove = (e: TouchEvent) => {
+      if (!active || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      moveGesture(t.clientX, t.clientY, () => {
+        if (e.cancelable) e.preventDefault();
+      });
+    };
 
-    if (dist >= state.fullThreshold) {
-      commitDelete();
-      return;
-    }
+    const onTouchEnd = () => endGesture();
 
-    if (dist >= SWIPE_METRICS.snapOpenPx || velocity <= -SWIPE_METRICS.flickVelocityPxMs) {
-      setOffsetX(-SWIPE_METRICS.revealWidthPx);
-      setFullArmed(false);
-      onOpenChange(true);
-    } else {
-      setOffsetX(0);
-      setFullArmed(false);
-      onOpenChange(false);
-    }
-  };
+    // Desktop Mouse Drag Support
+    const onMouseMove = (e: MouseEvent) => moveGesture(e.clientX, e.clientY);
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      endGesture();
+    };
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0) return;
+      if (startGesture(e.clientX, e.clientY, e.target)) {
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      }
+    };
+
+    fg.addEventListener('touchstart', onTouchStart, { passive: true });
+    fg.addEventListener('touchmove', onTouchMove, { passive: false });
+    fg.addEventListener('touchend', onTouchEnd, { passive: true });
+    fg.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    fg.addEventListener('mousedown', onMouseDown);
+
+    return () => {
+      fg.removeEventListener('touchstart', onTouchStart);
+      fg.removeEventListener('touchmove', onTouchMove);
+      fg.removeEventListener('touchend', onTouchEnd);
+      fg.removeEventListener('touchcancel', onTouchEnd);
+      fg.removeEventListener('mousedown', onMouseDown);
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [animateSpringTo, applyVisuals, commitDelete, stopSpring]);
 
   const handleForegroundClick = (e: React.MouseEvent) => {
-    if (dragRef.current.didMove) {
-      dragRef.current.didMove = false;
+    if (phys.current.didDrag) {
+      phys.current.didDrag = false;
       e.stopPropagation();
       return;
     }
-    if (isOpen) {
+    if (phys.current.isOpen || phys.current.x < -8) {
       e.stopPropagation();
+      setActionInteractive(false);
       onOpenChange(false);
+      animateSpringTo(0, 0);
       return;
     }
     onTap();
   };
 
-  const revealedWidth = Math.max(0, -offsetX);
-
   return (
-    <div ref={containerRef} className="swipe-row-shell">
-      {/* Trailing Apple Destructive Action Well */}
+    <div ref={shellRef} className="swipe-row-shell">
+      {/* Elastic iOS Rounded Trailing Red Delete Pill */}
       {!disabled && (
         <div
-          className={`swipe-row-action-well ${fullArmed ? 'is-armed' : ''}`}
-          aria-hidden={revealedWidth < 8}
+          ref={pillRef}
+          className="swipe-row-action-well"
           style={{
-            width: Math.max(SWIPE_METRICS.revealWidthPx, revealedWidth + 14),
-            opacity: revealedWidth > 4 ? 1 : 0,
-            pointerEvents: isOpen ? 'auto' : 'none',
+            width: isOpen ? SWIPE_PHYSICS.revealWidth - SWIPE_PHYSICS.pillGap : 0,
+            opacity: isOpen ? 1 : 0,
+            pointerEvents: actionInteractive ? 'auto' : 'none',
           }}
         >
           <button
             type="button"
             className="swipe-delete-btn"
-            tabIndex={isOpen ? 0 : -1}
+            tabIndex={actionInteractive ? 0 : -1}
             aria-label="删除此备忘"
             onClick={(e) => {
               e.stopPropagation();
-              commitDelete();
+              commitDelete(-900);
             }}
           >
-            <Trash2
-              size={20}
-              strokeWidth={2}
-              style={{
-                transform: fullArmed ? 'scale(1.16)' : 'scale(1)',
-                transition: 'transform 140ms cubic-bezier(0.22, 1, 0.36, 1)',
-              }}
-            />
-            <span>{fullArmed ? '松手删除' : '删除'}</span>
+            <span ref={iconWrapRef} className="swipe-delete-icon-wrap">
+              <Trash2 size={20} strokeWidth={2.1} />
+            </span>
+            <span ref={labelRef} className="swipe-delete-label">
+              删除
+            </span>
           </button>
         </div>
       )}
 
-      {/* Draggable Foreground Card Layer */}
+      {/* GPU-Accelerated Foreground Card Layer */}
       <div
-        className={`swipe-row-foreground ${isDragging ? 'is-dragging' : ''}`}
-        style={{
-          transform: `translate3d(${offsetX}px, 0, 0)`,
-        }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={finishGesture}
-        onPointerCancel={finishGesture}
+        ref={fgRef}
+        className="swipe-row-foreground"
         onClick={handleForegroundClick}
       >
         {children}

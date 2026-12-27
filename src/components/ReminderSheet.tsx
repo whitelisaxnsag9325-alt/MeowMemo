@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { BellOff, BellRing, Check, Clock, Repeat } from 'lucide-react';
 import { Note, REPEAT_LABELS, RepeatCadence } from '../types/memo';
+import { getNoteDisplayTitle } from '../utils/storage';
 import { GoldenBellIcon } from './icons/MeowArtwork';
 
 interface ReminderSheetProps {
@@ -152,19 +153,21 @@ export const ReminderSheet: React.FC<ReminderSheetProps> = ({
               </div>
 
               <div className="sheet-body" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-                <div
-                  style={{
-                    padding: '10px 14px',
-                    borderRadius: 'var(--radius-md)',
-                    background: 'var(--surface-content)',
-                    border: '1px solid var(--border-subtle)',
-                    fontSize: '0.88rem',
-                    fontWeight: 600,
-                    color: 'var(--ink-primary)',
-                  }}
-                >
-                  {note.title || '无标题备忘'}
-                </div>
+                {getNoteDisplayTitle(note) && (
+                  <div
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: 'var(--radius-md)',
+                      background: 'var(--surface-content)',
+                      border: '1px solid var(--border-subtle)',
+                      fontSize: '0.88rem',
+                      fontWeight: 600,
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    {getNoteDisplayTitle(note)}
+                  </div>
+                )}
 
                 {/* Quick Presets (choices over typing per entering-data.md) */}
                 <div>

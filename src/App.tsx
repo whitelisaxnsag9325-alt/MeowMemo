@@ -345,6 +345,16 @@ export default function App() {
     [activeSection, activeNotebookId, notebooks, settings.defaultPaperTone, settings.defaultPaperPattern]
   );
 
+  // Track most recently created note ID briefly for gentle arrival highlight
+  const [freshNoteId, setFreshNoteId] = useState<string | null>(null);
+  const freshTimerRef = useRef<number | null>(null);
+
+  const markFreshNote = useCallback((id: string) => {
+    if (freshTimerRef.current) window.clearTimeout(freshTimerRef.current);
+    setFreshNoteId(id);
+    freshTimerRef.current = window.setTimeout(() => setFreshNoteId(null), 1100);
+  }, []);
+
   const handleConfirmCreateDraft = useCallback(() => {
     if (!draftNote) return;
     const hasContent = Boolean(
@@ -355,6 +365,10 @@ export default function App() {
     );
     if (!hasContent) return;
 
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
     const committed: Note = {
       ...draftNote,
       id: generateId('note'),
@@ -364,9 +378,12 @@ export default function App() {
     setSelectedNoteId(committed.id);
     setDraftNote(null);
     discardedDraftRef.current = null;
+    // Automatically dismiss compose view and return smoothly to main list on mobile
+    setMobileEditorOpen(false);
+    markFreshNote(committed.id);
     if (settings.soundEnabled) playSoftBellChime('check');
     showToast('已新建备忘');
-  }, [draftNote, settings.soundEnabled, showToast]);
+  }, [draftNote, markFreshNote, settings.soundEnabled, showToast]);
 
   const handleCancelDraft = useCallback(() => {
     if (!draftNote) return;
@@ -417,10 +434,11 @@ export default function App() {
 
       setNotes((prev) => [newNote, ...prev]);
       setSelectedNoteId(newNote.id);
+      markFreshNote(newNote.id);
       if (settings.soundEnabled) playSoftBellChime(dueAt ? 'bell' : 'check');
       showToast(dueAt ? '已记下并自动设好铃铛提醒' : '已快速记下');
     },
-    [activeSection, activeNotebookId, notebooks, settings.defaultPaperTone, settings.defaultPaperPattern, settings.soundEnabled, showToast]
+    [activeSection, activeNotebookId, notebooks, settings.defaultPaperTone, settings.defaultPaperPattern, settings.soundEnabled, showToast, markFreshNote]
   );
 
   const handleQuickAddTaskFromHub = useCallback(
@@ -516,7 +534,7 @@ export default function App() {
       const copy: Note = {
         ...target,
         id: generateId('note'),
-        title: target.title ? `${target.title}（副本）` : '无标题副本',
+        title: target.title ? `${target.title}（副本）` : '',
         reminder: undefined,
         createdAt: now,
         updatedAt: now,
@@ -934,6 +952,7 @@ export default function App() {
                 section={activeSection}
                 notes={visibleNotes}
                 selectedNoteId={selectedNoteId}
+                freshNoteId={freshNoteId}
                 searchQuery={searchQuery}
                 showSidebarToggle={!sidebarOpen || isNarrowViewport}
                 mobileHidden={mobileEditorOpen}

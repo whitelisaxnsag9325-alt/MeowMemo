@@ -2,6 +2,7 @@ import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Clock, RotateCcw, Trash2, X } from 'lucide-react';
 import { Note } from '../types/memo';
+import { getNoteDisplayTitle } from '../utils/storage';
 import { GoldenBellIcon } from './icons/MeowArtwork';
 
 /* --------------------------------------------------------------------------
@@ -62,7 +63,7 @@ export const DueReminderBanner: React.FC<{
                       cursor: 'pointer',
                     }}
                   >
-                    {note.title || '无标题备忘'}
+                    {getNoteDisplayTitle(note)}
                   </button>
                 </div>
               </div>

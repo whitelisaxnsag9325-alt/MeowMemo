@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowLeft,
-  CalendarDays,
   Check,
   ClipboardCheck,
   Copy,
@@ -16,8 +15,6 @@ import {
   Plus,
   RotateCcw,
   Share2,
-  ShoppingBag,
-  Sparkles,
   Trash2,
   Unlock,
   X,
@@ -80,13 +77,6 @@ const FONTS: { id: FontStyle; label: string }[] = [
   { id: 'serif', label: '雅致手帐衬线' },
   { id: 'mono', label: '等宽打字机' },
 ];
-
-interface QuickTemplate {
-  id: string;
-  label: string;
-  icon: React.ReactNode;
-  apply: () => Partial<Note>;
-}
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
@@ -226,67 +216,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       note.checklist.length > 0 ||
       (note.images && note.images.length > 0)
   );
-  const isBlankNew = !hasDraftContent;
   const reminderInfo =
     note.reminder && !note.reminder.completed ? formatReminderTime(note.reminder.dueAt) : null;
-
-  const templates: QuickTemplate[] = [
-    {
-      id: 'daily-todo',
-      label: '今日三件大事',
-      icon: <ListChecks size={16} />,
-      apply: () => ({
-        title: `${new Date().getMonth() + 1}月${new Date().getDate()}日 今日计划`,
-        content: '把今天最关键的三件事先做完，剩下的慢慢来。',
-        paperTone: 'butter',
-        checklist: [
-          { id: generateId('chk'), text: '最重要的第 1 件事', done: false, createdAt: Date.now() },
-          { id: generateId('chk'), text: '今天要推进的第 2 件事', done: false, createdAt: Date.now() + 1 },
-          { id: generateId('chk'), text: '睡前完成的轻松小事', done: false, createdAt: Date.now() + 2 },
-        ],
-      }),
-    },
-    {
-      id: 'shopping',
-      label: '采买清单',
-      icon: <ShoppingBag size={16} />,
-      apply: () => ({
-        title: '生活采买清单',
-        content: '出门顺路买齐，买完直接勾选，还能一键复制发微信。',
-        paperTone: 'cream',
-        checklist: [
-          { id: generateId('chk'), text: '鲜牛奶 / 早餐面包', done: false, createdAt: Date.now() },
-          { id: generateId('chk'), text: '新鲜水果与蔬菜', done: false, createdAt: Date.now() + 1 },
-          { id: generateId('chk'), text: '纸巾与日用补货', done: false, createdAt: Date.now() + 2 },
-        ],
-      }),
-    },
-    {
-      id: 'meeting',
-      label: '会议 / 沟通纪要',
-      icon: <CalendarDays size={16} />,
-      apply: () => ({
-        title: '沟通纪要',
-        content: '【背景与核心结论】\n\n【需要跟进的事项】\n',
-        paperTone: 'mist',
-        checklist: [
-          { id: generateId('chk'), text: '整理并同步确认结果', done: false, createdAt: Date.now() },
-        ],
-      }),
-    },
-    {
-      id: 'mood-diary',
-      label: '今日小确幸',
-      icon: <Sparkles size={16} />,
-      apply: () => ({
-        title: `${new Date().getMonth() + 1}月${new Date().getDate()}日 随手记`,
-        content: '今天发生的一件让我觉得温柔或开心的事：\n',
-        paperTone: 'sakura',
-        fontStyle: 'serif',
-        mood: 'cozy',
-      }),
-    },
-  ];
 
   const handleCopyForWeChat = async () => {
     const parts: string[] = [];
@@ -773,9 +704,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       <div className="editor-scroll">
         <motion.div
           key={note.id}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+          initial={{ opacity: 0, y: 12, scale: 0.992 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ type: 'spring', stiffness: 400, damping: 34, mass: 0.85 }}
           className={`editor-paper-sheet paper-surface paper-tone-${note.paperTone} paper-pattern-${note.paperPattern} editor-font-${note.fontStyle} ${
             showCoilBinding ? 'has-coil' : ''
           }`}
@@ -894,42 +825,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 )}
               </div>
 
-              {/* Expressive Editorial Title */}
+              {/* Clean Title Input (Zero preset title or template boilerplate) */}
               <input
                 type="text"
                 className="editor-title-input"
                 value={note.title}
                 readOnly={isTrashed}
                 onChange={(e) => onUpdateNote(note.id, { title: e.target.value })}
-                placeholder="输入标题…"
+                placeholder="标题"
                 aria-label="备忘标题"
               />
 
-              {/* Practical Starter Templates — Only shown on empty new notes! */}
-              {isBlankNew && !isTrashed && (
-                <div className="template-strip" aria-label="快捷实用模板">
-                  {templates.map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      className="template-pill"
-                      onClick={() => onUpdateNote(note.id, tpl.apply())}
-                    >
-                      {tpl.icon}
-                      <span>{tpl.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {/* Direct, Clean Writing Surface (Zero Markdown Preview Friction) */}
+              {/* Direct, Clean Writing Surface */}
               <textarea
                 ref={textareaRef}
                 className="editor-body-textarea"
                 readOnly={isTrashed}
                 value={note.content}
                 onChange={(e) => onUpdateNote(note.id, { content: e.target.value })}
-                placeholder="在这里轻松写下想法、要点或日常记录…"
+                placeholder="写点什么…"
                 aria-label="备忘正文"
               />
 

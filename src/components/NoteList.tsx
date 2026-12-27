@@ -14,7 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { NavSection, Note } from '../types/memo';
-import { formatRelativeDate, formatReminderTime } from '../utils/storage';
+import { formatRelativeDate, formatReminderTime, getNoteDisplayTitle } from '../utils/storage';
 import { parseQuickCapture } from '../utils/quickParse';
 import { CheckProgressRing, FoldedCornerToggle, GoldenBellIcon } from './icons/MeowArtwork';
 import { SwipeableNoteRow } from './SwipeableNoteRow';
@@ -24,6 +24,7 @@ interface NoteListProps {
   section: NavSection;
   notes: Note[];
   selectedNoteId: string | null;
+  freshNoteId?: string | null;
   searchQuery: string;
   showSidebarToggle: boolean;
   mobileHidden: boolean;
@@ -56,6 +57,7 @@ export const NoteList: React.FC<NoteListProps> = ({
   section,
   notes,
   selectedNoteId,
+  freshNoteId = null,
   searchQuery,
   showSidebarToggle,
   mobileHidden,
@@ -304,10 +306,12 @@ export const NoteList: React.FC<NoteListProps> = ({
                 note.reminder && !note.reminder.completed
                   ? formatReminderTime(note.reminder.dueAt)
                   : null;
+              const displayTitle = getNoteDisplayTitle(note);
               const excerpt = note.locked
                 ? '已开启私密锁保护，点击后输入口令查看。'
                 : stripPreviewText(note.content) ||
                   (totalCount > 0 ? note.checklist.map((c) => c.text).slice(0, 2).join(' · ') : '');
+              const showExcerpt = Boolean(excerpt && excerpt !== displayTitle);
 
               return (
                 <SwipeableNoteRow
@@ -336,7 +340,7 @@ export const NoteList: React.FC<NoteListProps> = ({
                     aria-pressed={isSelected}
                     className={`note-card note-list-card paper-surface paper-tone-${note.paperTone} ${
                       isSelected ? 'is-selected' : ''
-                    } ${note.folded ? 'is-folded' : ''}`}
+                    } ${note.folded ? 'is-folded' : ''} ${freshNoteId === note.id ? 'is-fresh-arrival' : ''}`}
                   >
                     {!isTrash && (
                       <FoldedCornerToggle
@@ -360,10 +364,10 @@ export const NoteList: React.FC<NoteListProps> = ({
                           }}
                         />
                       )}
-                      {note.title || '无标题备忘'}
+                      {displayTitle}
                     </h2>
 
-                    {excerpt && <p className="note-card-excerpt">{excerpt}</p>}
+                    {showExcerpt && <p className="note-card-excerpt">{excerpt}</p>}
 
                     <div className="note-card-footer">
                       <span className="tabular-nums">{formatRelativeDate(note.updatedAt)}</span>

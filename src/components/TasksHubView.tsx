@@ -9,7 +9,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { Note } from '../types/memo';
-import { formatReminderTime } from '../utils/storage';
+import { formatReminderTime, getNoteDisplayTitle } from '../utils/storage';
 import { parseQuickCapture } from '../utils/quickParse';
 import { GoldenBellIcon } from './icons/MeowArtwork';
 
@@ -59,7 +59,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
       for (const item of note.checklist) {
         const entry = {
           noteId: note.id,
-          noteTitle: note.title || '无标题备忘',
+          noteTitle: getNoteDisplayTitle(note),
           itemId: item.id,
           text: item.text,
           done: item.done,
@@ -214,7 +214,7 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                             gap: 6,
                           }}
                         >
-                          <span>{note.title || '无标题备忘'}</span>
+                          <span>{getNoteDisplayTitle(note)}</span>
                           <ArrowUpRight size={15} style={{ color: 'var(--ink-tertiary)' }} />
                         </button>
                         <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }}>

@@ -1,13 +1,30 @@
 import { APP_VERSION, AppSettings, Notebook, Note, RepeatCadence } from '../types/memo';
-import { createSeedNotebooks, createSeedNotes, DEFAULT_SETTINGS } from '../data/seedData';
+import {
+  createSeedNotebooks,
+  createSeedNotes,
+  DEFAULT_SETTINGS,
+  LEGACY_SEED_NOTE_IDS,
+} from '../data/seedData';
 
 const STORAGE_KEYS = {
   notes: 'meowmemo_notes_v1',
   notebooks: 'meowmemo_notebooks_v1',
   settings: 'meowmemo_settings_v1',
   initialized: 'meowmemo_initialized_v1',
-  cleanUiMigrated: 'meowmemo_clean_ui_v1',
+  emptySlateMigrated: 'meowmemo_empty_slate_v1004',
 };
+
+export function getNoteDisplayTitle(note: Note): string {
+  if (note.title.trim()) return note.title.trim();
+  const firstLine = note.content
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean);
+  if (firstLine) return firstLine.slice(0, 36);
+  const firstCheck = note.checklist.find((c) => c.text.trim())?.text.trim();
+  if (firstCheck) return firstCheck.slice(0, 36);
+  return '';
+}
 
 export function generateId(prefix = 'id'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -44,26 +61,18 @@ export function loadInitialData(): {
       ? { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) }
       : { ...DEFAULT_SETTINGS };
 
-    // Seamless one-time migration for visitors upgrading from initial build:
-    // preserves all user-created notes while refreshing untouched starter note copy & clean defaults
-    if (!localStorage.getItem(STORAGE_KEYS.cleanUiMigrated)) {
+    // One-time clean migration (v1.0.0.4): remove old demo seed notes while preserving
+    // all user-created notes intact
+    if (!localStorage.getItem(STORAGE_KEYS.emptySlateMigrated)) {
+      notes = notes.filter((n) => !LEGACY_SEED_NOTE_IDS.has(n.id));
       settings = {
         ...settings,
         showCoilBinding: false,
         defaultPaperPattern: 'plain',
       };
-      const freshSeeds = createSeedNotes();
-      const freshWelcome = freshSeeds.find((s) => s.id === 'note-welcome');
-      if (freshWelcome) {
-        notes = notes.map((n) =>
-          n.id === 'note-welcome' && n.content.includes('### 试试这些顺手的小细节')
-            ? { ...n, title: freshWelcome.title, content: freshWelcome.content, paperPattern: 'dot' }
-            : n
-        );
-      }
       saveNotes(notes);
       saveSettings(settings);
-      localStorage.setItem(STORAGE_KEYS.cleanUiMigrated, '1');
+      localStorage.setItem(STORAGE_KEYS.emptySlateMigrated, '1');
     }
 
     return { notes, notebooks, settings };

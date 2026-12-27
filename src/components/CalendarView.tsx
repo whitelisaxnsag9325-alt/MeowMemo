@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Menu, Plus } from 'lucide-react';
 import { MOOD_META, MoodId, Note } from '../types/memo';
-import { formatDateKey, formatRelativeDate } from '../utils/storage';
+import { formatDateKey, formatRelativeDate, getNoteDisplayTitle } from '../utils/storage';
 import { CatMoodStamp, GoldenBellIcon } from './icons/MeowArtwork';
 
 interface CalendarViewProps {
@@ -333,7 +333,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
                     <strong style={{ fontSize: '0.96rem', color: 'var(--ink-primary)' }}>
-                      {note.title || '无标题备忘'}
+                      {getNoteDisplayTitle(note)}
                     </strong>
                     {note.mood && <CatMoodStamp mood={note.mood} size={19} />}
                   </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CalendarHeart, CornerDownLeft, Plus, Search, X } from 'lucide-react';
 import { Note } from '../types/memo';
-import { formatRelativeDate } from '../utils/storage';
+import { formatRelativeDate, getNoteDisplayTitle } from '../utils/storage';
 import { CatMoodStamp, GoldenBellIcon } from './icons/MeowArtwork';
 
 interface CommandPaletteProps {
@@ -252,7 +252,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
                               whiteSpace: 'nowrap',
                             }}
                           >
-                            {note.title || '无标题备忘'}
+                            {getNoteDisplayTitle(note)}
                           </div>
                           <div
                             style={{

@@ -411,6 +411,7 @@ select {
 .list-scroll {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 2px 16px 32px;
 }
 
