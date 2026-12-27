@@ -6,24 +6,30 @@ import { GoldenBellIcon } from './icons/MeowArtwork';
 
 interface MobileTabBarProps {
   activeSection: NavSection;
-  reminderCount: number;
+  actionCount: number;
   onSelectSection: (section: NavSection) => void;
   onCreateNote: () => void;
 }
 
 export const MobileTabBar: React.FC<MobileTabBarProps> = ({
   activeSection,
-  reminderCount,
+  actionCount,
   onSelectSection,
   onCreateNote,
 }) => {
   const tabs: { id: NavSection; label: string; icon: React.ReactNode; badge?: number }[] = [
-    { id: 'all', label: '备忘', icon: <Layers size={19} strokeWidth={1.9} /> },
+    { id: 'all', label: '备忘', icon: <Layers size={21} strokeWidth={1.9} /> },
+    {
+      id: 'reminders',
+      label: '待办',
+      icon: <GoldenBellIcon size={21} filled={actionCount > 0} />,
+      badge: actionCount > 0 ? actionCount : undefined,
+    },
     {
       id: 'folded',
-      label: '折角',
+      label: '置顶',
       icon: (
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
             d="M5 4.8C5 3.8 5.8 3 6.8 3H14.5L19 7.5V19.2C19 20.2 18.2 21 17.2 21H6.8C5.8 21 5 20.2 5 19.2V4.8Z"
             stroke="currentColor"
@@ -34,18 +40,11 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
         </svg>
       ),
     },
-    {
-      id: 'reminders',
-      label: '提醒',
-      icon: <GoldenBellIcon size={19} filled={reminderCount > 0} />,
-      badge: reminderCount > 0 ? reminderCount : undefined,
-    },
-    { id: 'calendar', label: '日历', icon: <CalendarHeart size={19} strokeWidth={1.9} /> },
+    { id: 'calendar', label: '日历', icon: <CalendarHeart size={21} strokeWidth={1.9} /> },
   ];
 
   return (
     <div className="mobile-tabbar-wrap">
-      {/* Strictly Navigation-Only Floating Liquid Glass Tab Bar (tab-bars.md) */}
       <nav className="mobile-tabbar liquid-glass" aria-label="底部导航栏">
         {tabs.map((tab) => {
           const isActive =
@@ -74,21 +73,21 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
                     style={{
                       position: 'absolute',
                       top: -5,
-                      right: -9,
-                      minWidth: 16,
-                      height: 16,
-                      padding: '0 4px',
+                      right: -10,
+                      minWidth: 18,
+                      height: 18,
+                      padding: '0 5px',
                       borderRadius: 99,
                       background: 'var(--signal-danger)',
                       color: '#fff',
-                      fontSize: '0.65rem',
+                      fontSize: '0.68rem',
                       fontWeight: 700,
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    {tab.badge}
+                    {tab.badge > 99 ? '99+' : tab.badge}
                   </span>
                 )}
               </span>
@@ -98,7 +97,6 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
         })}
       </nav>
 
-      {/* Separate One-Handed Compose Prominent Action */}
       <motion.button
         type="button"
         whileTap={{ scale: 0.92 }}
@@ -106,7 +104,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
         onClick={onCreateNote}
         aria-label="新建备忘"
       >
-        <Plus size={24} strokeWidth={2.4} />
+        <Plus size={26} strokeWidth={2.4} />
       </motion.button>
     </div>
   );

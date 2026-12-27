@@ -1,29 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowUp,
-  Bold,
+  CalendarDays,
   Check,
-  Code,
+  ClipboardCheck,
   Copy,
-  Eye,
-  Heading2,
-  Highlighter,
   ImagePlus,
-  Italic,
   ListChecks,
   Lock,
   Maximize2,
   Minimize2,
   MoreHorizontal,
   Palette,
-  PenLine,
   Plus,
-  Quote,
   RotateCcw,
   Share2,
+  ShoppingBag,
+  Sparkles,
   Trash2,
   Unlock,
   X,
@@ -40,7 +34,6 @@ import {
   PaperTone,
 } from '../types/memo';
 import { formatRelativeDate, formatReminderTime, generateId, hashPasscode } from '../utils/storage';
-import { SafeMarkdownView } from '../utils/markdown';
 import {
   CatMoodStamp,
   CheckProgressRing,
@@ -73,16 +66,24 @@ interface NoteEditorProps {
   onRestoreNote: (noteId: string) => void;
   onPermanentDeleteNote: (noteId: string) => void;
   onCreateNote: () => void;
+  onNotify: (msg: string) => void;
 }
 
 const TONES: PaperTone[] = ['cream', 'butter', 'sakura', 'sage', 'mist'];
-const PATTERNS: PaperPattern[] = ['grid', 'dot', 'ruled', 'plain'];
+const PATTERNS: PaperPattern[] = ['plain', 'dot', 'grid', 'ruled'];
 const MOODS: MoodId[] = ['cozy', 'joy', 'focus', 'dreamy', 'grateful', 'blue'];
 const FONTS: { id: FontStyle; label: string }[] = [
   { id: 'sans', label: '清晰无衬线' },
-  { id: 'serif', label: '手帐雅衬线' },
+  { id: 'serif', label: '雅致手帐衬线' },
   { id: 'mono', label: '等宽打字机' },
 ];
+
+interface QuickTemplate {
+  id: string;
+  label: string;
+  icon: React.ReactNode;
+  apply: () => Partial<Note>;
+}
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
@@ -107,13 +108,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   onRestoreNote,
   onPermanentDeleteNote,
   onCreateNote,
+  onNotify,
 }) => {
-  const [previewMode, setPreviewMode] = useState(false);
   const [paperPopoverOpen, setPaperPopoverOpen] = useState(false);
   const [morePopoverOpen, setMorePopoverOpen] = useState(false);
   const [moodPickerOpen, setMoodPickerOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
   const [newCheckText, setNewCheckText] = useState('');
+  const [copiedText, setCopiedText] = useState(false);
   const [pinAttempt, setPinAttempt] = useState('');
   const [pinError, setPinError] = useState('');
 
@@ -121,7 +123,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const popoverWrapRef = useRef<HTMLDivElement>(null);
 
-  // Close popovers on outside click or Escape
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (popoverWrapRef.current && !popoverWrapRef.current.contains(e.target as Node)) {
@@ -144,19 +145,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     };
   }, []);
 
-  // Auto-grow textarea height smoothly without scroll traps
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.max(220, el.scrollHeight + 12)}px`;
-  }, [note?.id, note?.content, previewMode]);
+    el.style.height = `${Math.max(210, el.scrollHeight + 12)}px`;
+  }, [note?.id, note?.content]);
 
-  // Reset PIN prompt when switching notes
   useEffect(() => {
     setPinAttempt('');
     setPinError('');
     setMoodPickerOpen(false);
+    setCopiedText(false);
   }, [note?.id]);
 
   if (!note) {
@@ -173,18 +173,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
-            padding: 32,
+            padding: 36,
             textAlign: 'center',
-            gap: 14,
+            gap: 16,
           }}
         >
           <img
             src="./assets/icon-192.png"
             alt="喵喵备忘"
             style={{
-              width: 76,
-              height: 76,
-              borderRadius: 20,
+              width: 80,
+              height: 80,
+              borderRadius: 22,
               boxShadow: 'var(--shadow-card-hover)',
             }}
           />
@@ -192,17 +192,17 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             style={{
               margin: 0,
               fontFamily: 'var(--font-display)',
-              fontSize: '1.35rem',
+              fontSize: '1.45rem',
               color: 'var(--ink-primary)',
             }}
           >
-            挑一页手帐继续书写，或开启崭新一页
+            选择一页备忘，或开启崭新一页
           </h2>
-          <p style={{ margin: 0, maxWidth: 320, fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
-            所有文字、待办清单与提醒均安全保存在本地浏览器中，离线亦可随时查阅。
+          <p style={{ margin: 0, maxWidth: 340, fontSize: '0.94rem', color: 'var(--ink-secondary)' }}>
+            所有文字、待办清单与提醒都会自动保存在本地，随时随地安全可查。
           </p>
           <button type="button" className="btn-prominent" onClick={onCreateNote}>
-            <Plus size={16} strokeWidth={2.2} />
+            <Plus size={18} strokeWidth={2.3} />
             <span>新建一页备忘</span>
           </button>
         </div>
@@ -214,26 +214,86 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const isLockedGate = Boolean(note.locked && !unlockedNoteIds.has(note.id));
   const doneCount = note.checklist.filter((c) => c.done).length;
   const totalCount = note.checklist.length;
-  const charCount = (note.title + note.content).replace(/\s/g, '').length;
+  const isBlankNew = !note.title.trim() && !note.content.trim() && note.checklist.length === 0;
   const reminderInfo =
     note.reminder && !note.reminder.completed ? formatReminderTime(note.reminder.dueAt) : null;
 
-  const insertFormat = (prefix: string, suffix = '', placeholder = '文字') => {
-    const el = textareaRef.current;
-    if (!el) {
-      onUpdateNote(note.id, { content: `${note.content}\n${prefix}${placeholder}${suffix}` });
-      return;
+  const templates: QuickTemplate[] = [
+    {
+      id: 'daily-todo',
+      label: '今日三件大事',
+      icon: <ListChecks size={16} />,
+      apply: () => ({
+        title: `${new Date().getMonth() + 1}月${new Date().getDate()}日 今日计划`,
+        content: '把今天最关键的三件事先做完，剩下的慢慢来。',
+        paperTone: 'butter',
+        checklist: [
+          { id: generateId('chk'), text: '最重要的第 1 件事', done: false, createdAt: Date.now() },
+          { id: generateId('chk'), text: '今天要推进的第 2 件事', done: false, createdAt: Date.now() + 1 },
+          { id: generateId('chk'), text: '睡前完成的轻松小事', done: false, createdAt: Date.now() + 2 },
+        ],
+      }),
+    },
+    {
+      id: 'shopping',
+      label: '采买清单',
+      icon: <ShoppingBag size={16} />,
+      apply: () => ({
+        title: '生活采买清单',
+        content: '出门顺路买齐，买完直接勾选，还能一键复制发微信。',
+        paperTone: 'cream',
+        checklist: [
+          { id: generateId('chk'), text: '鲜牛奶 / 早餐面包', done: false, createdAt: Date.now() },
+          { id: generateId('chk'), text: '新鲜水果与蔬菜', done: false, createdAt: Date.now() + 1 },
+          { id: generateId('chk'), text: '纸巾与日用补货', done: false, createdAt: Date.now() + 2 },
+        ],
+      }),
+    },
+    {
+      id: 'meeting',
+      label: '会议 / 沟通纪要',
+      icon: <CalendarDays size={16} />,
+      apply: () => ({
+        title: '沟通纪要',
+        content: '【背景与核心结论】\n\n【需要跟进的事项】\n',
+        paperTone: 'mist',
+        checklist: [
+          { id: generateId('chk'), text: '整理并同步确认结果', done: false, createdAt: Date.now() },
+        ],
+      }),
+    },
+    {
+      id: 'mood-diary',
+      label: '今日小确幸',
+      icon: <Sparkles size={16} />,
+      apply: () => ({
+        title: `${new Date().getMonth() + 1}月${new Date().getDate()}日 随手记`,
+        content: '今天发生的一件让我觉得温柔或开心的事：\n',
+        paperTone: 'sakura',
+        fontStyle: 'serif',
+        mood: 'cozy',
+      }),
+    },
+  ];
+
+  const handleCopyForWeChat = async () => {
+    const parts: string[] = [];
+    if (note.title.trim()) parts.push(note.title.trim());
+    if (note.content.trim()) parts.push(note.content.trim());
+    if (note.checklist.length > 0) {
+      parts.push(
+        note.checklist.map((item) => `${item.done ? '☑' : '☐'} ${item.text}`).join('\n')
+      );
     }
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const selected = note.content.slice(start, end) || placeholder;
-    const next =
-      note.content.slice(0, start) + prefix + selected + suffix + note.content.slice(end);
-    onUpdateNote(note.id, { content: next });
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
-    });
+    const plain = parts.join('\n\n');
+    try {
+      await navigator.clipboard.writeText(plain || '（空白备忘）');
+      setCopiedText(true);
+      onNotify('已复制整洁纯文本，可直接粘贴发给微信好友');
+      setTimeout(() => setCopiedText(false), 1800);
+    } catch {
+      onNotify('当前环境限制自动复制，请手动选中文本复制');
+    }
   };
 
   const handleAddChecklistItem = (e?: React.FormEvent) => {
@@ -263,15 +323,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     );
   };
 
-  const handleMoveCheckItem = (index: number, delta: -1 | 1) => {
-    const nextIdx = index + delta;
-    if (nextIdx < 0 || nextIdx >= note.checklist.length) return;
-    const copy = [...note.checklist];
-    const [moved] = copy.splice(index, 1);
-    copy.splice(nextIdx, 0, moved);
-    onUpdateNote(note.id, { checklist: copy });
-  };
-
   const handleAddTag = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' || e.key === ',') {
       e.preventDefault();
@@ -295,7 +346,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        // Resize gently to keep localStorage fast & lightweight
         const maxSide = 960;
         const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
@@ -305,7 +355,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
         onUpdateNote(note.id, {
-          images: [...(note.images ?? []), { id: generateId('img'), dataUrl, caption: file.name.replace(/\.[^.]+$/, '') }],
+          images: [
+            ...(note.images ?? []),
+            { id: generateId('img'), dataUrl, caption: file.name.replace(/\.[^.]+$/, '') },
+          ],
         });
       };
       img.src = String(reader.result);
@@ -337,10 +390,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
     onUpdateNote(note.id, { locked: !note.locked });
-    if (!note.locked) {
-      // Keep unlocked in current session so user doesn't get locked out mid-edit
-      onUnlockNote(note.id);
-    }
+    if (!note.locked) onUnlockNote(note.id);
   };
 
   return (
@@ -349,10 +399,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       className={`editor-pane ${mobileHidden ? 'mobile-hidden' : ''}`}
       aria-label="备忘编辑区"
     >
-      {/* Floating Liquid Glass Toolbar (3 logical groups per toolbars.md) */}
+      {/* ONE Single Clean Liquid Glass Toolbar — Big 40px Clearly Labeled Actions */}
       <div className="scroll-edge-top" ref={popoverWrapRef}>
         <div className="editor-toolbar-wrap liquid-glass">
-          {/* Leading Group: Navigation / Focus */}
           <div className="toolbar-group">
             <button
               type="button"
@@ -361,63 +410,66 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               aria-label="返回列表"
               style={{ display: 'none' }}
             >
-              <ArrowLeft size={18} strokeWidth={2} />
+              <ArrowLeft size={20} strokeWidth={2} />
+              <span>返回</span>
             </button>
+
             <button
               type="button"
-              className="glass-btn"
+              className="glass-btn desktop-only-btn"
               onClick={onToggleFocusMode}
               aria-pressed={focusMode}
-              title={focusMode ? '退出专注书写' : '专注书写模式'}
-              aria-label={focusMode ? '退出专注书写' : '专注书写模式'}
+              title={focusMode ? '恢复完整视图' : '专注书写'}
             >
-              {focusMode ? <Minimize2 size={16} strokeWidth={1.9} /> : <Maximize2 size={16} strokeWidth={1.9} />}
+              {focusMode ? <Minimize2 size={18} strokeWidth={1.9} /> : <Maximize2 size={18} strokeWidth={1.9} />}
+              <span className="toolbar-label-desktop">{focusMode ? '退出专注' : '专注'}</span>
             </button>
+
             {isTrashed && (
               <button
                 type="button"
                 className="btn-prominent"
                 onClick={() => onRestoreNote(note.id)}
-                style={{ minHeight: 30, padding: '4px 12px', fontSize: '0.8rem' }}
+                style={{ minHeight: 40, padding: '6px 16px', fontSize: '0.88rem' }}
               >
-                <RotateCcw size={14} />
+                <RotateCcw size={16} />
                 <span>恢复此页</span>
               </button>
             )}
           </div>
 
-          {/* Center Group: Quiet Status */}
-          <div
-            className="tabular-nums"
-            style={{
-              fontSize: '0.78rem',
-              color: 'var(--ink-tertiary)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            <span>已自动保存</span>
-            <span aria-hidden="true">·</span>
-            <span>{charCount} 字</span>
-          </div>
-
-          {/* Trailing Group: Core Contextual Actions */}
           <div className="toolbar-group" style={{ position: 'relative' }}>
             {!isTrashed && !isLockedGate && (
               <>
                 <button
                   type="button"
-                  className={`glass-btn ${previewMode ? 'is-active' : ''}`}
-                  onClick={() => setPreviewMode((v) => !v)}
-                  aria-pressed={previewMode}
-                  title={previewMode ? '切回编辑模式' : '切换雅致阅读预览'}
-                  aria-label={previewMode ? '切回编辑模式' : '切换雅致阅读预览'}
+                  className={`glass-btn ${reminderInfo ? 'is-active' : ''}`}
+                  onClick={() => onOpenReminder(note.id)}
+                  style={reminderInfo ? { color: 'var(--signal-bell)' } : undefined}
+                  aria-label="设定提醒"
                 >
-                  {previewMode ? <PenLine size={16} strokeWidth={1.9} /> : <Eye size={16} strokeWidth={1.9} />}
+                  <GoldenBellIcon
+                    size={18}
+                    filled={Boolean(reminderInfo)}
+                    ringing={Boolean(reminderInfo?.soon || reminderInfo?.overdue)}
+                  />
+                  <span className="toolbar-label-desktop tabular-nums">
+                    {reminderInfo ? reminderInfo.text : '提醒'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className="glass-btn"
+                  onClick={handleCopyForWeChat}
+                  aria-label="一键复制纯文本"
+                >
+                  {copiedText ? (
+                    <ClipboardCheck size={18} style={{ color: 'var(--signal-success)' }} />
+                  ) : (
+                    <Copy size={18} strokeWidth={1.9} />
+                  )}
+                  <span className="toolbar-label-desktop">{copiedText ? '已复制' : '复制'}</span>
                 </button>
 
                 <button
@@ -428,35 +480,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     setMorePopoverOpen(false);
                   }}
                   aria-expanded={paperPopoverOpen}
-                  title="纸张颜色、底纹与字体"
-                  aria-label="纸张颜色、底纹与字体"
+                  aria-label="切换纸张风格"
                 >
-                  <Palette size={16} strokeWidth={1.9} />
-                </button>
-
-                <button
-                  type="button"
-                  className={`glass-btn ${reminderInfo ? 'is-active' : ''}`}
-                  onClick={() => onOpenReminder(note.id)}
-                  title={reminderInfo ? `提醒：${reminderInfo.text}` : '设定铃铛提醒'}
-                  aria-label="设定铃铛提醒"
-                  style={reminderInfo ? { color: 'var(--signal-bell)' } : undefined}
-                >
-                  <GoldenBellIcon
-                    size={17}
-                    filled={Boolean(reminderInfo)}
-                    ringing={Boolean(reminderInfo?.soon || reminderInfo?.overdue)}
-                  />
+                  <Palette size={18} strokeWidth={1.9} />
+                  <span className="toolbar-label-desktop">纸张</span>
                 </button>
 
                 <button
                   type="button"
                   className="glass-btn"
                   onClick={() => onOpenExport(note.id)}
-                  title="导出手帐画报 / Markdown"
                   aria-label="导出手帐画报或分享"
                 >
-                  <Share2 size={16} strokeWidth={1.9} />
+                  <Share2 size={18} strokeWidth={1.9} />
+                  <span className="toolbar-label-desktop">分享</span>
                 </button>
 
                 <button
@@ -467,10 +504,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     setPaperPopoverOpen(false);
                   }}
                   aria-expanded={morePopoverOpen}
-                  title="更多操作"
                   aria-label="更多操作"
+                  title="更多操作"
                 >
-                  <MoreHorizontal size={17} strokeWidth={1.9} />
+                  <MoreHorizontal size={20} strokeWidth={1.9} />
                 </button>
               </>
             )}
@@ -480,14 +517,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 type="button"
                 className="btn-destructive"
                 onClick={() => onPermanentDeleteNote(note.id)}
-                style={{ minHeight: 30, padding: '4px 11px', fontSize: '0.8rem' }}
+                style={{ minHeight: 40, padding: '6px 14px', fontSize: '0.88rem' }}
               >
-                <Trash2 size={14} />
+                <Trash2 size={16} />
                 <span>永久删除</span>
               </button>
             )}
 
-            {/* Paper & Typography Inspector Popover */}
+            {/* Paper & Font Popover */}
             <AnimatePresence>
               {paperPopoverOpen && (
                 <motion.div
@@ -499,10 +536,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   role="dialog"
                   aria-label="纸张与字体设置"
                 >
-                  <div style={{ fontSize: '0.78rem', fontWeight: 650, color: 'var(--ink-secondary)', marginBottom: 8 }}>
-                    手帐纸色
+                  <div style={{ fontSize: '0.84rem', fontWeight: 650, color: 'var(--ink-secondary)', marginBottom: 10 }}>
+                    选择纸色
                   </div>
-                  <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
                     {TONES.map((tone) => {
                       const active = note.paperTone === tone;
                       const meta = PAPER_TONE_META[tone];
@@ -515,8 +552,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           aria-label={`选择纸色：${meta.label}`}
                           aria-pressed={active}
                           style={{
-                            width: 34,
-                            height: 34,
+                            width: 40,
+                            height: 40,
                             borderRadius: '50%',
                             background: meta.swatchLight,
                             border: active
@@ -527,19 +564,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                             alignItems: 'center',
                             justifyContent: 'center',
                             color: '#3A2B24',
-                            boxShadow: 'inset 0 1px 2px rgba(0,0,0,0.06)',
                           }}
                         >
-                          {active && <Check size={14} strokeWidth={2.5} />}
+                          {active && <Check size={16} strokeWidth={2.6} />}
                         </button>
                       );
                     })}
                   </div>
 
-                  <div style={{ fontSize: '0.78rem', fontWeight: 650, color: 'var(--ink-secondary)', marginBottom: 8 }}>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 650, color: 'var(--ink-secondary)', marginBottom: 8 }}>
                     纸面底纹
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 14 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 16 }}>
                     {PATTERNS.map((pat) => {
                       const active = note.paperPattern === pat;
                       return (
@@ -549,15 +585,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           onClick={() => onUpdateNote(note.id, { paperPattern: pat })}
                           aria-pressed={active}
                           style={{
-                            padding: '7px 10px',
+                            minHeight: 40,
+                            padding: '8px 12px',
                             borderRadius: 'var(--radius-sm)',
                             border: active
                               ? '1.5px solid var(--accent)'
                               : '1px solid var(--border-subtle)',
                             background: active ? 'var(--accent-soft)' : 'var(--surface-content)',
                             color: active ? 'var(--accent)' : 'var(--ink-primary)',
-                            fontSize: '0.8rem',
-                            fontWeight: active ? 600 : 500,
+                            fontSize: '0.86rem',
+                            fontWeight: active ? 650 : 500,
                             cursor: 'pointer',
                             textAlign: 'left',
                           }}
@@ -568,10 +605,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     })}
                   </div>
 
-                  <div style={{ fontSize: '0.78rem', fontWeight: 650, color: 'var(--ink-secondary)', marginBottom: 8 }}>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 650, color: 'var(--ink-secondary)', marginBottom: 8 }}>
                     书写字体
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {FONTS.map((f) => {
                       const active = note.fontStyle === f.id;
                       return (
@@ -581,15 +618,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           onClick={() => onUpdateNote(note.id, { fontStyle: f.id })}
                           aria-pressed={active}
                           style={{
-                            padding: '6px 10px',
+                            minHeight: 40,
+                            padding: '8px 12px',
                             borderRadius: 'var(--radius-sm)',
                             border: active
                               ? '1.5px solid var(--accent)'
                               : '1px solid var(--border-subtle)',
                             background: active ? 'var(--accent-soft)' : 'var(--surface-content)',
                             color: active ? 'var(--accent)' : 'var(--ink-primary)',
-                            fontSize: '0.82rem',
-                            fontWeight: active ? 600 : 500,
+                            fontSize: '0.88rem',
+                            fontWeight: active ? 650 : 500,
                             cursor: 'pointer',
                             display: 'flex',
                             justifyContent: 'space-between',
@@ -597,7 +635,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           }}
                         >
                           <span>{f.label}</span>
-                          {active && <Check size={14} />}
+                          {active && <Check size={16} />}
                         </button>
                       );
                     })}
@@ -606,7 +644,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               )}
             </AnimatePresence>
 
-            {/* More Actions Overflow Popover */}
+            {/* More Actions Menu */}
             <AnimatePresence>
               {morePopoverOpen && (
                 <motion.div
@@ -615,7 +653,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   exit={{ opacity: 0, y: -6, scale: 0.96 }}
                   transition={{ type: 'spring', stiffness: 460, damping: 32 }}
                   className="popover-panel liquid-glass-heavy"
-                  style={{ minWidth: 204, padding: 8 }}
+                  style={{ minWidth: 224, padding: 10 }}
                   role="menu"
                 >
                   <button
@@ -627,8 +665,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       setMorePopoverOpen(false);
                     }}
                   >
-                    <Check size={15} />
-                    <span>{note.folded ? '取消折角收藏' : '折角置顶收藏'}</span>
+                    <Check size={17} />
+                    <span>{note.folded ? '取消折角置顶' : '折角置顶收藏'}</span>
                   </button>
                   <button
                     type="button"
@@ -636,7 +674,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     className="sidebar-nav-item"
                     onClick={handleToggleLock}
                   >
-                    {note.locked ? <Unlock size={15} /> : <Lock size={15} />}
+                    {note.locked ? <Unlock size={17} /> : <Lock size={17} />}
                     <span>{note.locked ? '解除私密锁' : '加私密锁保护'}</span>
                   </button>
                   <button
@@ -648,10 +686,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       setMorePopoverOpen(false);
                     }}
                   >
-                    <Copy size={15} />
-                    <span>创建副本</span>
+                    <Copy size={17} />
+                    <span>复制为新的一页</span>
                   </button>
-                  <div style={{ height: 1, background: 'var(--border-subtle)', margin: '6px 4px' }} />
+                  <div style={{ height: 1, background: 'var(--border-subtle)', margin: '8px 6px' }} />
                   <button
                     type="button"
                     role="menuitem"
@@ -662,7 +700,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       setMorePopoverOpen(false);
                     }}
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={17} />
                     <span>移入废纸篓</span>
                   </button>
                 </motion.div>
@@ -672,7 +710,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </div>
       </div>
 
-      {/* Scrollable Opaque Artisanal Paper Canvas */}
+      {/* Spacious Opaque Stationery Canvas */}
       <div className="editor-scroll">
         <motion.div
           key={note.id}
@@ -683,10 +721,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             showCoilBinding ? 'has-coil' : ''
           }`}
         >
-          {/* Coil Spiral Binding Rings echoing app.jpg */}
           {showCoilBinding && <CoilBindingRings />}
 
-          {/* Interactive Folded Cat-Ear Corner on Paper Sheet */}
           {!isTrashed && (
             <FoldedCornerToggle
               folded={note.folded}
@@ -695,22 +731,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           )}
 
           {isLockedGate ? (
-            /* Privacy Lock Gate */
             <div
               style={{
-                padding: '72px 20px',
+                padding: '76px 20px',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 textAlign: 'center',
-                gap: 14,
+                gap: 16,
               }}
             >
               <div
                 style={{
-                  width: 60,
-                  height: 60,
-                  borderRadius: 18,
+                  width: 64,
+                  height: 64,
+                  borderRadius: 20,
                   background: 'var(--accent-soft)',
                   color: 'var(--accent)',
                   display: 'flex',
@@ -718,15 +753,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   justifyContent: 'center',
                 }}
               >
-                <Lock size={26} strokeWidth={1.85} />
+                <Lock size={28} strokeWidth={1.85} />
               </div>
-              <h2 style={{ margin: 0, fontSize: '1.2rem' }}>{note.title || '私密手帐'}</h2>
-              <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
-                此页内容已上锁保护，输入 4 位私密口令即可展开阅读。
+              <h2 style={{ margin: 0, fontSize: '1.3rem' }}>{note.title || '私密手帐'}</h2>
+              <p style={{ margin: 0, fontSize: '0.92rem', color: 'var(--ink-secondary)' }}>
+                此页内容已开启私密保护，输入口令即可展开。
               </p>
               <form
                 onSubmit={handleUnlockSubmit}
-                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, marginTop: 6 }}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}
               >
                 <input
                   type="password"
@@ -738,50 +773,50 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   aria-label="输入私密口令"
                   autoFocus
                   style={{
-                    width: 180,
+                    width: 200,
+                    minHeight: 46,
                     textAlign: 'center',
                     letterSpacing: '0.25em',
                     padding: '10px 14px',
                     borderRadius: 'var(--radius-md)',
                     border: '1.5px solid var(--border-strong)',
                     background: 'var(--surface-elevated)',
-                    fontSize: '1rem',
+                    fontSize: '1.05rem',
                   }}
                 />
                 {pinError && (
-                  <span style={{ color: 'var(--signal-danger)', fontSize: '0.8rem', fontWeight: 500 }}>
+                  <span style={{ color: 'var(--signal-danger)', fontSize: '0.86rem', fontWeight: 550 }}>
                     {pinError}
                   </span>
                 )}
                 <button type="submit" className="btn-prominent">
-                  <Unlock size={15} />
+                  <Unlock size={17} />
                   <span>解锁这一页</span>
                 </button>
               </form>
             </div>
           ) : (
             <>
-              {/* Paper Metadata Ribbon: Date, Notebook, Mood Stamp, Reminder Chip */}
+              {/* Quiet Single-Line Metadata */}
               <div className="editor-meta-ribbon">
                 <span className="tabular-nums">{formatRelativeDate(note.updatedAt)}</span>
                 <span aria-hidden="true">·</span>
 
                 <label style={{ display: 'inline-flex', alignItems: 'center' }}>
-                  <span className="skip-link">选择手帐本</span>
+                  <span className="skip-link">选择分类</span>
                   <select
                     value={note.notebookId}
                     disabled={isTrashed}
                     onChange={(e) => onUpdateNote(note.id, { notebookId: e.target.value })}
-                    aria-label="所属手帐本"
+                    aria-label="所属分类"
                     style={{
-                      border: '1px solid var(--border-subtle)',
-                      background: 'color-mix(in srgb, var(--ink-primary) 5%, transparent)',
-                      borderRadius: 'var(--radius-pill)',
-                      padding: '3px 10px',
-                      fontSize: '0.78rem',
-                      fontWeight: 500,
+                      border: 'none',
+                      background: 'transparent',
+                      fontSize: '0.86rem',
+                      fontWeight: 600,
                       color: 'var(--ink-secondary)',
                       cursor: 'pointer',
+                      padding: '2px 4px',
                     }}
                   >
                     {notebooks.map((nb) => (
@@ -792,233 +827,61 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </select>
                 </label>
 
-                {/* Mood Stamp Picker */}
-                <div style={{ position: 'relative' }}>
-                  <button
-                    type="button"
-                    disabled={isTrashed}
-                    onClick={() => setMoodPickerOpen((v) => !v)}
-                    className="card-meta-pill"
-                    style={{ border: '1px solid var(--border-subtle)', cursor: 'pointer', padding: '3px 10px' }}
-                    aria-expanded={moodPickerOpen}
-                    aria-label="选择今日心情印章"
-                  >
-                    {note.mood ? (
-                      <CatMoodStamp mood={note.mood} size={18} showLabel />
-                    ) : (
-                      <span>+ 盖一枚心情印章</span>
-                    )}
-                  </button>
-
-                  <AnimatePresence>
-                    {moodPickerOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 6, scale: 0.96 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                        transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                        className="liquid-glass-heavy"
-                        style={{
-                          position: 'absolute',
-                          top: 'calc(100% + 6px)',
-                          left: 0,
-                          zIndex: 40,
-                          padding: 10,
-                          borderRadius: 'var(--radius-lg)',
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(3, minmax(84px, 1fr))',
-                          gap: 6,
-                        }}
-                      >
-                        {MOODS.map((m) => {
-                          const active = note.mood === m;
-                          return (
-                            <button
-                              key={m}
-                              type="button"
-                              onClick={() => {
-                                onUpdateNote(note.id, { mood: active ? undefined : m });
-                                setMoodPickerOpen(false);
-                              }}
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: 4,
-                                padding: '8px 6px',
-                                borderRadius: 'var(--radius-sm)',
-                                border: active
-                                  ? '1.5px solid var(--accent)'
-                                  : '1px solid var(--border-subtle)',
-                                background: active ? 'var(--accent-soft)' : 'var(--surface-content)',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <CatMoodStamp mood={m} size={26} />
-                              <span style={{ fontSize: '0.76rem', fontWeight: 600 }}>
-                                {MOOD_META[m].label}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                {/* Live Reminder Pill */}
-                {reminderInfo && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenReminder(note.id)}
-                    className={`card-meta-pill tabular-nums ${
-                      reminderInfo.overdue ? 'is-overdue' : 'is-reminder'
-                    }`}
-                    style={{ border: 'none', cursor: 'pointer', padding: '3px 10px' }}
-                  >
-                    <GoldenBellIcon size={14} ringing={reminderInfo.soon || reminderInfo.overdue} />
-                    <span>{reminderInfo.text}</span>
-                  </button>
-                )}
-
                 {note.locked && (
                   <span className="card-meta-pill" style={{ color: 'var(--accent)' }}>
-                    <Lock size={12} />
+                    <Lock size={13} />
                     <span>已上锁</span>
                   </span>
                 )}
               </div>
 
-              {/* Editable Display Title */}
+              {/* Expressive Editorial Title */}
               <input
                 type="text"
                 className="editor-title-input"
                 value={note.title}
                 readOnly={isTrashed}
                 onChange={(e) => onUpdateNote(note.id, { title: e.target.value })}
-                placeholder="给这一页起个温柔的标题…"
+                placeholder="输入标题…"
                 aria-label="备忘标题"
               />
 
-              {/* Subtle Formatting Bar (hidden in preview or trash) */}
-              {!previewMode && !isTrashed && (
-                <div className="editor-format-bar" role="toolbar" aria-label="文本排版工具">
-                  <button
-                    type="button"
-                    className="glass-btn"
-                    style={{ minWidth: 30, minHeight: 30, padding: 5 }}
-                    onClick={() => insertFormat('### ', '', '小标题')}
-                    title="小标题"
-                    aria-label="插入小标题"
-                  >
-                    <Heading2 size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="glass-btn"
-                    style={{ minWidth: 30, minHeight: 30, padding: 5 }}
-                    onClick={() => insertFormat('**', '**', '加粗文字')}
-                    title="加粗"
-                    aria-label="加粗"
-                  >
-                    <Bold size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="glass-btn"
-                    style={{ minWidth: 30, minHeight: 30, padding: 5 }}
-                    onClick={() => insertFormat('*', '*', '斜体文字')}
-                    title="斜体"
-                    aria-label="斜体"
-                  >
-                    <Italic size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="glass-btn"
-                    style={{ minWidth: 30, minHeight: 30, padding: 5 }}
-                    onClick={() => insertFormat('==', '==', '荧光标记')}
-                    title="暖黄荧光高亮"
-                    aria-label="暖黄荧光高亮"
-                  >
-                    <Highlighter size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="glass-btn"
-                    style={{ minWidth: 30, minHeight: 30, padding: 5 }}
-                    onClick={() => insertFormat('> ', '', '摘录或灵感金句')}
-                    title="引用块"
-                    aria-label="引用块"
-                  >
-                    <Quote size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="glass-btn"
-                    style={{ minWidth: 30, minHeight: 30, padding: 5 }}
-                    onClick={() => insertFormat('`', '`', '代码')}
-                    title="行内代码"
-                    aria-label="行内代码"
-                  >
-                    <Code size={15} />
-                  </button>
-                  <span className="toolbar-divider" />
-                  <button
-                    type="button"
-                    className="glass-btn"
-                    style={{ minWidth: 30, minHeight: 30, padding: '5px 8px', fontSize: '0.78rem' }}
-                    onClick={() => {
-                      const nextInput = document.getElementById('add-checklist-input');
-                      nextInput?.focus();
-                    }}
-                    title="添加待办勾选框"
-                  >
-                    <ListChecks size={15} />
-                    <span>待办</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="glass-btn"
-                    style={{ minWidth: 30, minHeight: 30, padding: '5px 8px', fontSize: '0.78rem' }}
-                    onClick={() => fileInputRef.current?.click()}
-                    title="贴入本地照片"
-                  >
-                    <ImagePlus size={15} />
-                    <span>贴图</span>
-                  </button>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    style={{ display: 'none' }}
-                    onChange={handleImageUpload}
-                  />
+              {/* Practical Starter Templates — Only shown on empty new notes! */}
+              {isBlankNew && !isTrashed && (
+                <div className="template-strip" aria-label="快捷实用模板">
+                  {templates.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      className="template-pill"
+                      onClick={() => onUpdateNote(note.id, tpl.apply())}
+                    >
+                      {tpl.icon}
+                      <span>{tpl.label}</span>
+                    </button>
+                  ))}
                 </div>
               )}
 
-              {/* Prose Body / Markdown Reading Preview */}
-              {previewMode || isTrashed ? (
-                <SafeMarkdownView content={note.content} />
-              ) : (
-                <textarea
-                  ref={textareaRef}
-                  className="editor-body-textarea"
-                  value={note.content}
-                  onChange={(e) => onUpdateNote(note.id, { content: e.target.value })}
-                  placeholder="在这里自在写下今日想法、随笔或摘录… 支持 **加粗**、==荧光标记==、> 引用与 # 标题"
-                  aria-label="备忘正文"
-                />
-              )}
+              {/* Direct, Clean Writing Surface (Zero Markdown Preview Friction) */}
+              <textarea
+                ref={textareaRef}
+                className="editor-body-textarea"
+                readOnly={isTrashed}
+                value={note.content}
+                onChange={(e) => onUpdateNote(note.id, { content: e.target.value })}
+                placeholder="在这里轻松写下想法、要点或日常记录…"
+                aria-label="备忘正文"
+              />
 
-              {/* Attached Scrapbook Photos */}
+              {/* Attached Photos */}
               {note.images && note.images.length > 0 && (
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-                    gap: 14,
-                    marginTop: 16,
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+                    gap: 16,
+                    marginTop: 18,
                   }}
                 >
                   {note.images.map((img) => (
@@ -1034,14 +897,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         position: 'relative',
                       }}
                     >
-                      <span
-                        style={{
-                          position: 'absolute',
-                          top: -8,
-                          right: 12,
-                          transform: 'rotate(12deg)',
-                        }}
-                      >
+                      <span style={{ position: 'absolute', top: -8, right: 12, transform: 'rotate(12deg)' }}>
                         <PaperclipOrnament size={20} />
                       </span>
                       <img
@@ -1049,7 +905,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         alt={img.caption || '手帐贴图'}
                         style={{
                           width: '100%',
-                          height: 150,
+                          height: 168,
                           objectFit: 'cover',
                           borderRadius: 'var(--radius-sm)',
                           display: 'block',
@@ -1066,13 +922,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           aria-label="移除照片"
                           style={{
                             position: 'absolute',
-                            top: 12,
-                            left: 12,
-                            width: 24,
-                            height: 24,
+                            top: 14,
+                            left: 14,
+                            width: 32,
+                            height: 32,
                             borderRadius: '50%',
                             border: 'none',
-                            background: 'rgba(24,18,15,0.68)',
+                            background: 'rgba(24,18,15,0.72)',
                             color: '#fff',
                             display: 'inline-flex',
                             alignItems: 'center',
@@ -1080,7 +936,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                             cursor: 'pointer',
                           }}
                         >
-                          <X size={13} />
+                          <X size={16} />
                         </button>
                       )}
                     </figure>
@@ -1088,21 +944,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 </div>
               )}
 
-              {/* Interactive Checklist Section (echoing the checklist pad in app.jpg!) */}
+              {/* Spacious Tactile Checklist */}
               <div className="checklist-block">
                 <div className="checklist-header">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <ListChecks size={16} style={{ color: 'var(--accent)' }} />
-                    <span style={{ fontSize: '0.84rem', fontWeight: 650, color: 'var(--ink-secondary)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <ListChecks size={19} style={{ color: 'var(--accent)' }} />
+                    <span style={{ fontSize: '0.96rem', fontWeight: 680, color: 'var(--ink-primary)' }}>
                       待办清单
                     </span>
-                    {totalCount > 0 && <CheckProgressRing done={doneCount} total={totalCount} />}
+                    {totalCount > 0 && <CheckProgressRing done={doneCount} total={totalCount} size={18} />}
                   </div>
+
                   {doneCount > 0 && !isTrashed && (
                     <button
                       type="button"
-                      className="glass-btn"
-                      style={{ minHeight: 26, fontSize: '0.76rem', color: 'var(--ink-tertiary)' }}
+                      className="btn-secondary"
+                      style={{ minHeight: 36, padding: '5px 13px', fontSize: '0.82rem' }}
                       onClick={() =>
                         onUpdateNote(
                           note.id,
@@ -1116,15 +973,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   )}
                 </div>
 
-                {/* Progress Bar */}
                 {totalCount > 0 && (
                   <div
                     style={{
-                      height: 4,
+                      height: 5,
                       borderRadius: 99,
                       background: 'color-mix(in srgb, var(--ink-primary) 9%, transparent)',
                       overflow: 'hidden',
-                      marginBottom: 12,
+                      marginBottom: 14,
                     }}
                   >
                     <motion.div
@@ -1143,9 +999,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </div>
                 )}
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   <AnimatePresence initial={false}>
-                    {note.checklist.map((item, idx) => (
+                    {note.checklist.map((item) => (
                       <motion.div
                         key={item.id}
                         layout
@@ -1165,11 +1021,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           aria-checked={item.done}
                           aria-label={item.done ? `取消完成 ${item.text}` : `标记完成 ${item.text}`}
                         >
-                          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                          <svg width="15" height="15" viewBox="0 0 14 14" fill="none" aria-hidden="true">
                             <motion.path
-                              d="M2.6 7.3L5.6 10.3L11.4 3.8"
+                              d="M2.4 7.3L5.6 10.4L11.6 3.6"
                               stroke="#FFFFFF"
-                              strokeWidth="2.2"
+                              strokeWidth="2.3"
                               strokeLinecap="round"
                               strokeLinejoin="round"
                               initial={false}
@@ -1189,51 +1045,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         />
 
                         {!isTrashed && (
-                          <div style={{ display: 'inline-flex', gap: 2, opacity: 0.55 }}>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveCheckItem(idx, -1)}
-                              disabled={idx === 0}
-                              aria-label="上移此项"
-                              style={{
-                                border: 'none',
-                                background: 'transparent',
-                                cursor: idx === 0 ? 'default' : 'pointer',
-                                padding: 3,
-                                opacity: idx === 0 ? 0.3 : 1,
-                              }}
-                            >
-                              <ArrowUp size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleMoveCheckItem(idx, 1)}
-                              disabled={idx === note.checklist.length - 1}
-                              aria-label="下移此项"
-                              style={{
-                                border: 'none',
-                                background: 'transparent',
-                                cursor: idx === note.checklist.length - 1 ? 'default' : 'pointer',
-                                padding: 3,
-                                opacity: idx === note.checklist.length - 1 ? 0.3 : 1,
-                              }}
-                            >
-                              <ArrowDown size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveCheckItem(item.id)}
-                              aria-label="删除此待办"
-                              style={{
-                                border: 'none',
-                                background: 'transparent',
-                                cursor: 'pointer',
-                                padding: 3,
-                              }}
-                            >
-                              <X size={13} />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            className="glass-btn"
+                            style={{ minWidth: 36, minHeight: 36, padding: 6, color: 'var(--ink-tertiary)' }}
+                            onClick={() => handleRemoveCheckItem(item.id)}
+                            aria-label="删除此待办"
+                          >
+                            <X size={16} />
+                          </button>
                         )}
                       </motion.div>
                     ))}
@@ -1243,22 +1063,22 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 {!isTrashed && (
                   <form
                     onSubmit={handleAddChecklistItem}
-                    style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, padding: '0 10px' }}
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, padding: '4px 10px' }}
                   >
-                    <Plus size={16} style={{ color: 'var(--ink-tertiary)', flexShrink: 0 }} />
+                    <Plus size={19} style={{ color: 'var(--ink-tertiary)', flexShrink: 0 }} />
                     <input
                       id="add-checklist-input"
                       type="text"
                       value={newCheckText}
                       onChange={(e) => setNewCheckText(e.target.value)}
-                      placeholder="添加一条待办，按回车快速记下…"
+                      placeholder="添加一条待办，按回车快速加入…"
                       aria-label="新增待办事项"
                       style={{
                         flex: 1,
+                        minHeight: 40,
                         border: 'none',
                         background: 'transparent',
-                        fontSize: '0.9rem',
-                        padding: '6px 0',
+                        fontSize: '0.96rem',
                         outline: 'none',
                       }}
                     />
@@ -1266,7 +1086,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       <button
                         type="submit"
                         className="btn-secondary"
-                        style={{ minHeight: 28, padding: '3px 10px', fontSize: '0.78rem' }}
+                        style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.86rem' }}
                       >
                         加入
                       </button>
@@ -1275,43 +1095,133 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 )}
               </div>
 
-              {/* Tags Row */}
-              <div className="tags-editor-row">
-                {note.tags.map((tag) => (
-                  <span key={tag} className="note-tag-pill">
-                    <span>#{tag}</span>
-                    {!isTrashed && (
+              {/* Quiet Bottom Accessories Row: Photo, Mood Stamp, Tags */}
+              {!isTrashed && (
+                <div className="editor-bottom-bar">
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.86rem' }}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <ImagePlus size={16} />
+                    <span>贴图</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={handleImageUpload}
+                  />
+
+                  <div style={{ position: 'relative' }}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ minHeight: 38, padding: '6px 14px', fontSize: '0.86rem' }}
+                      onClick={() => setMoodPickerOpen((v) => !v)}
+                      aria-expanded={moodPickerOpen}
+                    >
+                      {note.mood ? (
+                        <CatMoodStamp mood={note.mood} size={20} showLabel />
+                      ) : (
+                        <span>心情印章</span>
+                      )}
+                    </button>
+
+                    <AnimatePresence>
+                      {moodPickerOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 8, scale: 0.96 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 8, scale: 0.96 }}
+                          transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                          className="liquid-glass-heavy"
+                          style={{
+                            position: 'absolute',
+                            bottom: 'calc(100% + 10px)',
+                            left: 0,
+                            zIndex: 40,
+                            padding: 12,
+                            borderRadius: 'var(--radius-lg)',
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(3, minmax(88px, 1fr))',
+                            gap: 8,
+                          }}
+                        >
+                          {MOODS.map((m) => {
+                            const active = note.mood === m;
+                            return (
+                              <button
+                                key={m}
+                                type="button"
+                                onClick={() => {
+                                  onUpdateNote(note.id, { mood: active ? undefined : m });
+                                  setMoodPickerOpen(false);
+                                }}
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                  padding: '10px 8px',
+                                  borderRadius: 'var(--radius-sm)',
+                                  border: active
+                                    ? '1.5px solid var(--accent)'
+                                    : '1px solid var(--border-subtle)',
+                                  background: active ? 'var(--accent-soft)' : 'var(--surface-content)',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <CatMoodStamp mood={m} size={28} />
+                                <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>
+                                  {MOOD_META[m].label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+
+                  {note.tags.map((tag) => (
+                    <span key={tag} className="note-tag-pill">
+                      <span>#{tag}</span>
                       <button
                         type="button"
                         onClick={() => handleRemoveTag(tag)}
                         aria-label={`移除标签 ${tag}`}
                       >
-                        <X size={12} />
+                        <X size={14} />
                       </button>
-                    )}
-                  </span>
-                ))}
-                {!isTrashed && (
+                    </span>
+                  ))}
+
                   <input
                     type="text"
                     className="tag-add-input"
                     value={tagDraft}
                     onChange={(e) => setTagDraft(e.target.value)}
                     onKeyDown={handleAddTag}
-                    placeholder="+ 添加标签…"
+                    placeholder="+ 标签…"
                     aria-label="添加新标签并按回车确认"
                   />
-                )}
-              </div>
+                </div>
+              )}
             </>
           )}
         </motion.div>
       </div>
 
-      {/* Show Back Button smoothly on compact screens */}
       <style>{`
         @media (max-width: 767px) {
-          .mobile-only-back { display: inline-flex !important; }
+          .mobile-only-back { display: inline-flex !important; padding: 8px 10px !important; }
+          .desktop-only-btn { display: none !important; }
+          .editor-toolbar-wrap { padding: 5px 7px !important; gap: 2px !important; }
+          .editor-toolbar-wrap .toolbar-group { gap: 2px !important; }
+          .editor-toolbar-wrap .glass-btn { padding: 6px !important; }
         }
       `}</style>
     </main>

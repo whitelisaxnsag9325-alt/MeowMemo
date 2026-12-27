@@ -6,6 +6,7 @@ const STORAGE_KEYS = {
   notebooks: 'meowmemo_notebooks_v1',
   settings: 'meowmemo_settings_v1',
   initialized: 'meowmemo_initialized_v1',
+  cleanUiMigrated: 'meowmemo_clean_ui_v1',
 };
 
 export function generateId(prefix = 'id'): string {
@@ -38,10 +39,32 @@ export function loadInitialData(): {
     const rawSettings = localStorage.getItem(STORAGE_KEYS.settings);
 
     const notebooks: Notebook[] = rawNotebooks ? JSON.parse(rawNotebooks) : createSeedNotebooks();
-    const notes: Note[] = rawNotes ? JSON.parse(rawNotes) : [];
-    const settings: AppSettings = rawSettings
+    let notes: Note[] = rawNotes ? JSON.parse(rawNotes) : [];
+    let settings: AppSettings = rawSettings
       ? { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) }
       : { ...DEFAULT_SETTINGS };
+
+    // Seamless one-time migration for visitors upgrading from initial build:
+    // preserves all user-created notes while refreshing untouched starter note copy & clean defaults
+    if (!localStorage.getItem(STORAGE_KEYS.cleanUiMigrated)) {
+      settings = {
+        ...settings,
+        showCoilBinding: false,
+        defaultPaperPattern: 'plain',
+      };
+      const freshSeeds = createSeedNotes();
+      const freshWelcome = freshSeeds.find((s) => s.id === 'note-welcome');
+      if (freshWelcome) {
+        notes = notes.map((n) =>
+          n.id === 'note-welcome' && n.content.includes('### 试试这些顺手的小细节')
+            ? { ...n, title: freshWelcome.title, content: freshWelcome.content, paperPattern: 'dot' }
+            : n
+        );
+      }
+      saveNotes(notes);
+      saveSettings(settings);
+      localStorage.setItem(STORAGE_KEYS.cleanUiMigrated, '1');
+    }
 
     return { notes, notebooks, settings };
   } catch {

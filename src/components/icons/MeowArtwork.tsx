@@ -99,7 +99,7 @@ export const FoldedCornerToggle: React.FC<{
       aria-label={folded ? '取消折角收藏' : '折角置顶收藏'}
       title={folded ? '取消折角收藏' : '折角置顶收藏'}
     >
-      <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <svg width="40" height="40" viewBox="0 0 34 34" fill="none" aria-hidden="true">
         {/* Cutout desk triangle revealed behind the folded corner */}
         <motion.path
           d="M6 0 L34 0 L34 28 Z"

@@ -23,6 +23,7 @@ import {
 import { Sidebar } from './components/Sidebar';
 import { NoteList } from './components/NoteList';
 import { NoteEditor } from './components/NoteEditor';
+import { TasksHubView } from './components/TasksHubView';
 import { CalendarView } from './components/CalendarView';
 import { ReminderSheet } from './components/ReminderSheet';
 import { CommandPalette } from './components/CommandPalette';
@@ -40,7 +41,6 @@ export default function App() {
 
   const [activeSection, setActiveSection] = useState<NavSection>('all');
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
-  const [activeTag, setActiveTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(() => {
@@ -48,7 +48,7 @@ export default function App() {
     return first ? first.id : null;
   });
 
-  // Layout states
+  // Responsive viewport detection
   const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 860px)').matches : false
   );
@@ -56,7 +56,27 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [focusMode, setFocusMode] = useState(false);
   const [mobileEditorOpen, setMobileEditorOpen] = useState(false);
-  const [boardEditingOpen, setBoardEditingOpen] = useState(false);
+
+  // Modal sheets (strictly one at a time)
+  const [reminderTargetId, setReminderTargetId] = useState<string | null>(null);
+  const [exportTargetId, setExportTargetId] = useState<string | null>(null);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  const [unlockedNoteIds, setUnlockedNoteIds] = useState<Set<string>>(() => new Set());
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastHasUndo, setToastHasUndo] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const [dueReminderNoteId, setDueReminderNoteId] = useState<string | null>(null);
+
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => void;
+  } | null>(null);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 860px)');
@@ -65,33 +85,6 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Sheet & overlay states (strictly one modal sheet at a time per sheets.md)
-  const [reminderTargetId, setReminderTargetId] = useState<string | null>(null);
-  const [exportTargetId, setExportTargetId] = useState<string | null>(null);
-  const [commandOpen, setCommandOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-
-  // Session unlocked private notes
-  const [unlockedNoteIds, setUnlockedNoteIds] = useState<Set<string>>(() => new Set());
-
-  // Undo & feedback states
-  const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [toastHasUndo, setToastHasUndo] = useState(false);
-  const toastTimerRef = useRef<number | null>(null);
-
-  // Live due reminder banner
-  const [dueReminderNoteId, setDueReminderNoteId] = useState<string | null>(null);
-
-  // Destructive confirmation dialog (ONLY for permanent delete / empty trash)
-  const [confirmState, setConfirmState] = useState<{
-    title: string;
-    description: string;
-    confirmLabel: string;
-    onConfirm: () => void;
-  } | null>(null);
-
-  // Persist to localStorage automatically
   useEffect(() => {
     saveNotes(notes);
   }, [notes]);
@@ -104,7 +97,6 @@ export default function App() {
     saveSettings(settings);
   }, [settings]);
 
-  // Apply appearance & Dynamic Type scale tokens on documentElement
   useEffect(() => {
     const root = document.documentElement;
     if (settings.appearance === 'system') {
@@ -146,7 +138,7 @@ export default function App() {
     });
   }, [showToast]);
 
-  // Live Reminder Polling Engine (checks every 10 seconds)
+  // Live Reminder Polling Engine
   useEffect(() => {
     const checkReminders = () => {
       const now = Date.now();
@@ -169,9 +161,7 @@ export default function App() {
               : n
           )
         );
-        if (settings.soundEnabled) {
-          playSoftBellChime('bell');
-        }
+        if (settings.soundEnabled) playSoftBellChime('bell');
         if (
           settings.notificationsEnabled &&
           typeof Notification !== 'undefined' &&
@@ -183,7 +173,7 @@ export default function App() {
               icon: './assets/icon-192.png',
             });
           } catch {
-            // ignore platform notification restrictions
+            // ignore
           }
         }
       }
@@ -194,7 +184,7 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [notes, settings.soundEnabled, settings.notificationsEnabled]);
 
-  // Global Desktop Keyboard Shortcuts (keyboards.md)
+  // Global Shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
@@ -209,8 +199,7 @@ export default function App() {
         setSidebarOpen((v) => !v);
       } else if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
         const tag = (e.target as HTMLElement | null)?.tagName;
-        const isEditingText = tag === 'INPUT' || tag === 'TEXTAREA';
-        if (!isEditingText && undoStack.length > 0) {
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && undoStack.length > 0) {
           e.preventDefault();
           handleUndo();
         }
@@ -220,37 +209,26 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [undoStack.length, handleUndo]);
 
-  // Derived Counts & Tags
   const counts = useMemo(() => {
     const active = notes.filter((n) => !n.trashedAt);
     const byNotebook: Record<string, number> = {};
+    let openTasks = 0;
     for (const n of active) {
       byNotebook[n.notebookId] = (byNotebook[n.notebookId] ?? 0) + 1;
+      if (!n.locked) {
+        openTasks += n.checklist.filter((c) => !c.done).length;
+      }
     }
     return {
       all: active.length,
       folded: active.filter((n) => n.folded).length,
       reminders: active.filter((n) => n.reminder && !n.reminder.completed).length,
+      openTasks,
       trash: notes.filter((n) => Boolean(n.trashedAt)).length,
       byNotebook,
     };
   }, [notes]);
 
-  const allTags = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const n of notes) {
-      if (n.trashedAt) continue;
-      for (const t of n.tags) {
-        map.set(t, (map.get(t) ?? 0) + 1);
-      }
-    }
-    return Array.from(map.entries())
-      .map(([tag, count]) => ({ tag, count }))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 14);
-  }, [notes]);
-
-  // Filtered & Sorted Notes for Current Section
   const visibleNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return notes
@@ -259,17 +237,11 @@ export default function App() {
           if (!n.trashedAt) return false;
         } else {
           if (n.trashedAt) return false;
-          if (activeTag) {
-            if (!n.tags.includes(activeTag)) return false;
-          } else if (activeSection === 'folded') {
-            if (!n.folded) return false;
-          } else if (activeSection === 'reminders') {
-            if (!(n.reminder && !n.reminder.completed)) return false;
-          } else if (activeSection === 'notebook' && activeNotebookId) {
-            if (n.notebookId !== activeNotebookId) return false;
+          if (activeSection === 'folded' && !n.folded) return false;
+          if (activeSection === 'notebook' && activeNotebookId && n.notebookId !== activeNotebookId) {
+            return false;
           }
         }
-
         if (!q) return true;
         const hay = [
           n.title,
@@ -282,31 +254,24 @@ export default function App() {
         return hay.includes(q);
       })
       .sort((a, b) => {
-        // Folded notes stay gently pinned at top except in trash/reminders
-        if (activeSection !== 'trash' && activeSection !== 'reminders') {
-          if (a.folded !== b.folded) return Number(b.folded) - Number(a.folded);
+        if (activeSection !== 'trash' && a.folded !== b.folded) {
+          return Number(b.folded) - Number(a.folded);
         }
-        if (activeSection === 'reminders') {
-          return (a.reminder?.dueAt ?? Infinity) - (b.reminder?.dueAt ?? Infinity);
-        }
-        if (settings.sortOrder === 'created') return b.createdAt - a.createdAt;
-        if (settings.sortOrder === 'title') return (a.title || '').localeCompare(b.title || '', 'zh-CN');
         return b.updatedAt - a.updatedAt;
       });
-  }, [notes, activeSection, activeNotebookId, activeTag, searchQuery, settings.sortOrder]);
+  }, [notes, activeSection, activeNotebookId, searchQuery]);
 
   const currentSectionTitle = useMemo(() => {
-    if (activeTag) return `#${activeTag}`;
     if (activeSection === 'all') return '全部备忘';
-    if (activeSection === 'folded') return '折角收藏';
-    if (activeSection === 'reminders') return '铃铛提醒';
-    if (activeSection === 'calendar') return '情绪日历';
+    if (activeSection === 'folded') return '置顶收藏';
+    if (activeSection === 'reminders') return '待办与提醒';
+    if (activeSection === 'calendar') return '手帐日历';
     if (activeSection === 'trash') return '废纸篓';
     if (activeSection === 'notebook') {
-      return notebooks.find((nb) => nb.id === activeNotebookId)?.name ?? '手帐本';
+      return notebooks.find((nb) => nb.id === activeNotebookId)?.name ?? '分类';
     }
     return '全部备忘';
-  }, [activeSection, activeNotebookId, activeTag, notebooks]);
+  }, [activeSection, activeNotebookId, notebooks]);
 
   const selectedNote = useMemo(
     () => notes.find((n) => n.id === selectedNoteId) ?? null,
@@ -328,7 +293,7 @@ export default function App() {
         content: '',
         checklist: [],
         notebookId: targetNb,
-        tags: activeTag ? [activeTag] : [],
+        tags: [],
         folded: activeSection === 'folded',
         paperTone: settings.defaultPaperTone,
         paperPattern: settings.defaultPaperPattern,
@@ -339,13 +304,74 @@ export default function App() {
 
       setNotes((prev) => [newNote, ...prev]);
       setSelectedNoteId(newNote.id);
-      if (activeSection === 'trash' || activeSection === 'calendar') {
+      if (activeSection === 'trash' || activeSection === 'calendar' || activeSection === 'reminders') {
         setActiveSection('all');
       }
       setMobileEditorOpen(true);
-      setBoardEditingOpen(true);
     },
-    [activeSection, activeNotebookId, activeTag, notebooks, settings.defaultPaperTone, settings.defaultPaperPattern]
+    [activeSection, activeNotebookId, notebooks, settings.defaultPaperTone, settings.defaultPaperPattern]
+  );
+
+  const handleQuickCapture = useCallback(
+    (text: string, asChecklist: boolean, dueAt?: number) => {
+      const now = Date.now();
+      const targetNb =
+        activeSection === 'notebook' && activeNotebookId
+          ? activeNotebookId
+          : asChecklist
+            ? notebooks.find((nb) => nb.id === 'nb-todo')?.id ?? notebooks[0]?.id ?? 'nb-daily'
+            : notebooks[0]?.id ?? 'nb-daily';
+
+      const newNote: Note = {
+        id: generateId('note'),
+        title: text,
+        content: '',
+        checklist: asChecklist
+          ? [{ id: generateId('chk'), text, done: false, createdAt: now }]
+          : [],
+        notebookId: targetNb,
+        tags: [],
+        folded: activeSection === 'folded',
+        paperTone: asChecklist ? 'butter' : settings.defaultPaperTone,
+        paperPattern: settings.defaultPaperPattern,
+        fontStyle: 'sans',
+        reminder: dueAt ? { dueAt, repeat: 'none', completed: false } : undefined,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      setNotes((prev) => [newNote, ...prev]);
+      setSelectedNoteId(newNote.id);
+      if (settings.soundEnabled) playSoftBellChime(dueAt ? 'bell' : 'check');
+      showToast(dueAt ? '已记下并自动设好铃铛提醒' : '已快速记下');
+    },
+    [activeSection, activeNotebookId, notebooks, settings.defaultPaperTone, settings.defaultPaperPattern, settings.soundEnabled, showToast]
+  );
+
+  const handleQuickAddTaskFromHub = useCallback(
+    (text: string, dueAt?: number) => {
+      const now = Date.now();
+      const todoNbId = notebooks.find((nb) => nb.id === 'nb-todo')?.id ?? notebooks[0]?.id ?? 'nb-daily';
+      const newNote: Note = {
+        id: generateId('note'),
+        title: text,
+        content: '',
+        checklist: [{ id: generateId('chk'), text, done: false, createdAt: now }],
+        notebookId: todoNbId,
+        tags: [],
+        folded: false,
+        paperTone: 'butter',
+        paperPattern: 'plain',
+        fontStyle: 'sans',
+        reminder: dueAt ? { dueAt, repeat: 'none', completed: false } : undefined,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setNotes((prev) => [newNote, ...prev]);
+      if (settings.soundEnabled) playSoftBellChime(dueAt ? 'bell' : 'check');
+      showToast(dueAt ? '已添加待办并开启铃铛提醒' : '已加入待办清单');
+    },
+    [notebooks, settings.soundEnabled, showToast]
   );
 
   const handleUpdateNote = useCallback(
@@ -400,7 +426,7 @@ export default function App() {
       };
       setNotes((prev) => [copy, ...prev]);
       setSelectedNoteId(copy.id);
-      showToast('已创建手帐副本');
+      showToast('已复制为新的一页');
     },
     [notes, showToast]
   );
@@ -415,7 +441,6 @@ export default function App() {
         const next = visibleNotes.find((n) => n.id !== noteId);
         setSelectedNoteId(next ? next.id : null);
         setMobileEditorOpen(false);
-        setBoardEditingOpen(false);
       }
       showToast('已移入废纸篓', true);
     },
@@ -427,7 +452,7 @@ export default function App() {
       setNotes((prev) =>
         prev.map((n) => (n.id === noteId ? { ...n, trashedAt: undefined, updatedAt: Date.now() } : n))
       );
-      showToast('已恢复到原手帐本');
+      showToast('已恢复到原分类');
     },
     [showToast]
   );
@@ -436,7 +461,7 @@ export default function App() {
     (noteId: string) => {
       setConfirmState({
         title: '永久删除这一页？',
-        description: '删除后将无法恢复此页手帐与其中的待办清单。',
+        description: '删除后将无法恢复此页备忘与其中的待办清单。',
         confirmLabel: '永久删除',
         onConfirm: () => {
           setNotes((prev) => prev.filter((n) => n.id !== noteId));
@@ -473,24 +498,7 @@ export default function App() {
     setNotebooks((prev) => [...prev, nb]);
     setActiveSection('notebook');
     setActiveNotebookId(nb.id);
-    setActiveTag(null);
   }, []);
-
-  const handleDeleteNotebook = useCallback(
-    (nbId: string) => {
-      const fallbackId = notebooks.find((n) => n.id !== nbId)?.id ?? 'nb-daily';
-      setNotes((prev) =>
-        prev.map((note) => (note.notebookId === nbId ? { ...note, notebookId: fallbackId } : note))
-      );
-      setNotebooks((prev) => prev.filter((n) => n.id !== nbId));
-      if (activeNotebookId === nbId) {
-        setActiveSection('all');
-        setActiveNotebookId(null);
-      }
-      showToast('手帐本已移除，其中纸页已安全保留');
-    },
-    [notebooks, activeNotebookId, showToast]
-  );
 
   const handleSaveReminder = useCallback(
     (noteId: string, dueAt: number, repeat: RepeatCadence) => {
@@ -506,7 +514,7 @@ export default function App() {
         )
       );
       if (settings.soundEnabled) playSoftBellChime('bell');
-      showToast('金色小铃铛提醒已设定');
+      showToast('铃铛提醒已设定');
     },
     [settings.soundEnabled, showToast]
   );
@@ -552,10 +560,7 @@ export default function App() {
               reminder: { ...n.reminder, dueAt: nextCycle, firedAt: undefined, snoozedUntil: undefined },
             };
           }
-          return {
-            ...n,
-            reminder: { ...n.reminder, completed: true },
-          };
+          return { ...n, reminder: { ...n.reminder, completed: true } };
         })
       );
       setDueReminderNoteId(null);
@@ -616,20 +621,21 @@ export default function App() {
     [pushUndoSnapshot]
   );
 
-  const handleSelectNote = useCallback((noteId: string) => {
-    setSelectedNoteId(noteId);
-    setMobileEditorOpen(true);
-    setBoardEditingOpen(true);
-    if (activeSection === 'calendar') {
-      setActiveSection('all');
-    }
-  }, [activeSection]);
+  const handleSelectNote = useCallback(
+    (noteId: string) => {
+      setSelectedNoteId(noteId);
+      setMobileEditorOpen(true);
+      if (activeSection === 'calendar' || activeSection === 'reminders') {
+        setActiveSection('all');
+      }
+    },
+    [activeSection]
+  );
 
   const handleSelectSection = useCallback((section: NavSection, nbId?: string | null) => {
     setActiveSection(section);
     setActiveNotebookId(nbId ?? null);
     setMobileEditorOpen(false);
-    setBoardEditingOpen(false);
   }, []);
 
   const dueReminderNote = useMemo(
@@ -647,8 +653,10 @@ export default function App() {
     [notes, exportTargetId]
   );
 
-  const isBoardFullGallery =
-    activeSection !== 'calendar' && settings.viewMode === 'board' && !boardEditingOpen;
+  const toggleSidebarHandler = () => {
+    if (isNarrowViewport) setDrawerOpen((v) => !v);
+    else setSidebarOpen((v) => !v);
+  };
 
   return (
     <MotionConfig reducedMotion="user">
@@ -657,14 +665,14 @@ export default function App() {
           跳至正文编辑区
         </a>
 
-        {/* Pane 1: Collapsible Desktop Liquid Glass Sidebar (strictly hidden on <= 860px) */}
+        {/* Pane 1: Calm Floating Liquid Glass Sidebar (hidden on <=860px) */}
         <AnimatePresence initial={false}>
           {!isNarrowViewport && sidebarOpen && !focusMode && (
             <motion.div
               key="desktop-sidebar"
               className="desktop-sidebar-wrap"
               initial={{ width: 0, opacity: 0 }}
-              animate={{ width: 262, opacity: 1 }}
+              animate={{ width: 268, opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 400, damping: 36 }}
               style={{ overflow: 'hidden', display: 'flex', flexShrink: 0 }}
@@ -672,24 +680,18 @@ export default function App() {
               <Sidebar
                 activeSection={activeSection}
                 activeNotebookId={activeNotebookId}
-                activeTag={activeTag}
                 notebooks={notebooks}
                 counts={counts}
-                allTags={allTags}
                 onSelectSection={handleSelectSection}
-                onSelectTag={(t) => {
-                  setActiveTag(t);
-                  if (t && activeSection === 'calendar') setActiveSection('all');
-                }}
+                onCreateNote={() => handleCreateNote()}
                 onCreateNotebook={handleCreateNotebook}
-                onDeleteNotebook={handleDeleteNotebook}
                 onOpenSettings={() => setSettingsOpen(true)}
               />
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Tablet / Mobile Slide-over Liquid Glass Sidebar Drawer */}
+        {/* Slide-over Sidebar Drawer on Compact / Tablet */}
         <AnimatePresence>
           {drawerOpen && (
             <motion.div
@@ -713,17 +715,11 @@ export default function App() {
                   onCloseDrawer={() => setDrawerOpen(false)}
                   activeSection={activeSection}
                   activeNotebookId={activeNotebookId}
-                  activeTag={activeTag}
                   notebooks={notebooks}
                   counts={counts}
-                  allTags={allTags}
                   onSelectSection={handleSelectSection}
-                  onSelectTag={(t) => {
-                    setActiveTag(t);
-                    if (t && activeSection === 'calendar') setActiveSection('all');
-                  }}
+                  onCreateNote={() => handleCreateNote()}
                   onCreateNotebook={handleCreateNotebook}
-                  onDeleteNotebook={handleDeleteNotebook}
                   onOpenSettings={() => {
                     setDrawerOpen(false);
                     setSettingsOpen(true);
@@ -734,113 +730,92 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Main Workspace: Either Mood Calendar OR Master-Detail Notes Workspace */}
-        {activeSection === 'calendar' ? (
+        {/* Main Workspace Switch: Tasks Hub / Calendar / Master-Detail Notes */}
+        {activeSection === 'reminders' ? (
+          <TasksHubView
+            notes={notes}
+            showSidebarToggle={!sidebarOpen || isNarrowViewport}
+            onToggleSidebar={toggleSidebarHandler}
+            onToggleCheckItem={handleToggleCheckItem}
+            onCompleteReminder={handleCompleteReminder}
+            onSnoozeReminder={handleSnoozeReminder}
+            onOpenNote={handleSelectNote}
+            onOpenReminderSheet={(id) => setReminderTargetId(id)}
+            onQuickAddTask={handleQuickAddTaskFromHub}
+          />
+        ) : activeSection === 'calendar' ? (
           <CalendarView
             notes={notes}
             showSidebarToggle={!sidebarOpen || isNarrowViewport}
-            onToggleSidebar={() => {
-              if (isNarrowViewport) setDrawerOpen((v) => !v);
-              else setSidebarOpen((v) => !v);
-            }}
+            onToggleSidebar={toggleSidebarHandler}
             onSelectNote={handleSelectNote}
             onCreateNoteForDate={(d) => handleCreateNote(d)}
           />
         ) : (
           <>
-            {/* Pane 2: Note List / Board Gallery */}
-            {!focusMode && !(settings.viewMode === 'board' && boardEditingOpen) && (
+            {!focusMode && (
               <NoteList
                 title={currentSectionTitle}
                 section={activeSection}
                 notes={visibleNotes}
-                notebooks={notebooks}
                 selectedNoteId={selectedNoteId}
                 searchQuery={searchQuery}
-                viewMode={settings.viewMode}
-                sortOrder={settings.sortOrder}
-                showSidebarToggle={!sidebarOpen || isNarrowViewport || true}
-                isBoardExpanded={isBoardFullGallery}
+                showSidebarToggle={!sidebarOpen || isNarrowViewport}
                 mobileHidden={mobileEditorOpen}
                 onSearchChange={setSearchQuery}
-                onOpenCommandPalette={() => setCommandOpen(true)}
-                onChangeViewMode={(mode) => {
-                  setSettings((s) => ({ ...s, viewMode: mode }));
-                  setBoardEditingOpen(false);
-                }}
-                onChangeSortOrder={(sort) => setSettings((s) => ({ ...s, sortOrder: sort }))}
                 onSelectNote={handleSelectNote}
                 onCreateNote={() => handleCreateNote()}
+                onQuickCapture={handleQuickCapture}
                 onToggleFold={handleToggleFold}
-                onTrashNote={handleTrashNote}
                 onRestoreNote={handleRestoreNote}
                 onPermanentDeleteNote={handlePermanentDeleteNote}
                 onEmptyTrash={handleEmptyTrash}
-                onOpenReminder={(id) => setReminderTargetId(id)}
-                onToggleSidebar={() => {
-                  if (isNarrowViewport) setDrawerOpen((v) => !v);
-                  else setSidebarOpen((v) => !v);
-                }}
+                onToggleSidebar={toggleSidebarHandler}
               />
             )}
 
-            {/* Pane 3: Artisanal Paper Editor Canvas */}
-            {!isBoardFullGallery && (
-              <NoteEditor
-                note={selectedNote}
-                notebooks={notebooks}
-                focusMode={focusMode || (settings.viewMode === 'board' && boardEditingOpen)}
-                showCoilBinding={settings.showCoilBinding}
-                hasPasscode={Boolean(settings.passcodeHash)}
-                passcodeHash={settings.passcodeHash}
-                unlockedNoteIds={unlockedNoteIds}
-                mobileHidden={!mobileEditorOpen}
-                onUnlockNote={(id) => setUnlockedNoteIds((prev) => new Set(prev).add(id))}
-                onRequestSetPasscode={() => {
-                  setSettingsOpen(true);
-                  showToast('请先在偏好设置中设定 4 位私密口令');
-                }}
-                onMobileBack={() => {
-                  setMobileEditorOpen(false);
-                  setBoardEditingOpen(false);
-                }}
-                onToggleFocusMode={() => {
-                  if (settings.viewMode === 'board' && boardEditingOpen) {
-                    setBoardEditingOpen(false);
-                    setFocusMode(false);
-                  } else {
-                    setFocusMode((v) => !v);
-                  }
-                }}
-                onUpdateNote={handleUpdateNote}
-                onToggleFold={handleToggleFold}
-                onToggleCheckItem={handleToggleCheckItem}
-                onOpenReminder={(id) => setReminderTargetId(id)}
-                onOpenExport={(id) => setExportTargetId(id)}
-                onDuplicateNote={handleDuplicateNote}
-                onTrashNote={handleTrashNote}
-                onRestoreNote={handleRestoreNote}
-                onPermanentDeleteNote={handlePermanentDeleteNote}
-                onCreateNote={() => handleCreateNote()}
-              />
-            )}
+            <NoteEditor
+              note={selectedNote}
+              notebooks={notebooks}
+              focusMode={focusMode}
+              showCoilBinding={settings.showCoilBinding}
+              hasPasscode={Boolean(settings.passcodeHash)}
+              passcodeHash={settings.passcodeHash}
+              unlockedNoteIds={unlockedNoteIds}
+              mobileHidden={!mobileEditorOpen}
+              onUnlockNote={(id) => setUnlockedNoteIds((prev) => new Set(prev).add(id))}
+              onRequestSetPasscode={() => {
+                setSettingsOpen(true);
+                showToast('请先在偏好设置中设定 4 位私密口令');
+              }}
+              onMobileBack={() => setMobileEditorOpen(false)}
+              onToggleFocusMode={() => setFocusMode((v) => !v)}
+              onUpdateNote={handleUpdateNote}
+              onToggleFold={handleToggleFold}
+              onToggleCheckItem={handleToggleCheckItem}
+              onOpenReminder={(id) => setReminderTargetId(id)}
+              onOpenExport={(id) => setExportTargetId(id)}
+              onDuplicateNote={handleDuplicateNote}
+              onTrashNote={handleTrashNote}
+              onRestoreNote={handleRestoreNote}
+              onPermanentDeleteNote={handlePermanentDeleteNote}
+              onCreateNote={() => handleCreateNote()}
+              onNotify={(msg) => showToast(msg)}
+            />
           </>
         )}
 
-        {/* Mobile Floating Liquid Glass Bottom Tab Bar (hidden when typing inside editor) */}
+        {/* Mobile Floating Liquid Glass Bottom Tab Bar */}
         {!mobileEditorOpen && (
           <MobileTabBar
             activeSection={activeSection}
-            reminderCount={counts.reminders}
-            onSelectSection={(sec) => {
-              setActiveTag(null);
-              handleSelectSection(sec);
-            }}
+            actionCount={counts.reminders + counts.openTasks}
+            onSelectSection={(sec) => handleSelectSection(sec)}
             onCreateNote={() => handleCreateNote()}
           />
         )}
 
-        {/* Modal Liquid Glass Sheets (Strictly One At A Time) */}
+        {/* Modal Liquid Glass Sheets */}
         <ReminderSheet
           note={reminderTargetNote}
           notificationsEnabled={settings.notificationsEnabled}
