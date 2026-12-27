@@ -283,43 +283,36 @@ export const NoteList: React.FC<NoteListProps> = ({
           </motion.div>
         ) : (
           <div className="list-stack">
-            <AnimatePresence mode="popLayout">
-              {notes.map((note) => {
-                const isSelected = note.id === selectedNoteId;
-                const doneCount = note.checklist.filter((c) => c.done).length;
-                const totalCount = note.checklist.length;
-                const reminderInfo =
-                  note.reminder && !note.reminder.completed
-                    ? formatReminderTime(note.reminder.dueAt)
-                    : null;
-                const excerpt = note.locked
-                  ? '已开启私密锁保护，点击后输入口令查看。'
-                  : stripPreviewText(note.content) ||
-                    (totalCount > 0 ? note.checklist.map((c) => c.text).slice(0, 2).join(' · ') : '');
+            {notes.map((note) => {
+              const isSelected = note.id === selectedNoteId;
+              const doneCount = note.checklist.filter((c) => c.done).length;
+              const totalCount = note.checklist.length;
+              const reminderInfo =
+                note.reminder && !note.reminder.completed
+                  ? formatReminderTime(note.reminder.dueAt)
+                  : null;
+              const excerpt = note.locked
+                ? '已开启私密锁保护，点击后输入口令查看。'
+                : stripPreviewText(note.content) ||
+                  (totalCount > 0 ? note.checklist.map((c) => c.text).slice(0, 2).join(' · ') : '');
 
-                return (
-                  <motion.article
-                    key={note.id}
-                    layout
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, scale: 0.96 }}
-                    whileTap={{ scale: 0.99 }}
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    onClick={() => onSelectNote(note.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectNote(note.id);
-                      }
-                    }}
-                    tabIndex={0}
-                    role="button"
-                    aria-pressed={isSelected}
-                    className={`note-card note-list-card paper-surface paper-tone-${note.paperTone} ${
-                      isSelected ? 'is-selected' : ''
-                    } ${note.folded ? 'is-folded' : ''}`}
-                  >
+              return (
+                <article
+                  key={note.id}
+                  onClick={() => onSelectNote(note.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelectNote(note.id);
+                    }
+                  }}
+                  tabIndex={0}
+                  role="button"
+                  aria-pressed={isSelected}
+                  className={`note-card note-list-card paper-surface paper-tone-${note.paperTone} ${
+                    isSelected ? 'is-selected' : ''
+                  } ${note.folded ? 'is-folded' : ''}`}
+                >
                     {!isTrash && (
                       <FoldedCornerToggle
                         folded={note.folded}
@@ -393,10 +386,9 @@ export const NoteList: React.FC<NoteListProps> = ({
                         </button>
                       </div>
                     )}
-                  </motion.article>
+                  </article>
                 );
               })}
-            </AnimatePresence>
           </div>
         )}
       </div>

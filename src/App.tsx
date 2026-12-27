@@ -85,17 +85,37 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // Keep latest notes & settings in refs for non-blocking background persistence & reminder timer
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
+  // Debounced localStorage writes so clicks and keystrokes never stall main thread
   useEffect(() => {
-    saveNotes(notes);
+    const t = window.setTimeout(() => saveNotes(notes), 140);
+    return () => window.clearTimeout(t);
   }, [notes]);
 
   useEffect(() => {
-    saveNotebooks(notebooks);
+    const t = window.setTimeout(() => saveNotebooks(notebooks), 140);
+    return () => window.clearTimeout(t);
   }, [notebooks]);
 
   useEffect(() => {
-    saveSettings(settings);
+    const t = window.setTimeout(() => saveSettings(settings), 140);
+    return () => window.clearTimeout(t);
   }, [settings]);
+
+  // Ensure immediate flush if user closes or switches tab
+  useEffect(() => {
+    const flush = () => {
+      saveNotes(notesRef.current);
+      saveSettings(settingsRef.current);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -138,11 +158,13 @@ export default function App() {
     });
   }, [showToast]);
 
-  // Live Reminder Polling Engine
+  // Stable Reminder Polling Engine (mounts ONCE, never tears down on every tap/keystroke)
   useEffect(() => {
     const checkReminders = () => {
       const now = Date.now();
-      const due = notes.find(
+      const currentNotes = notesRef.current;
+      const currentSettings = settingsRef.current;
+      const due = currentNotes.find(
         (n) =>
           !n.trashedAt &&
           n.reminder &&
@@ -161,9 +183,9 @@ export default function App() {
               : n
           )
         );
-        if (settings.soundEnabled) playSoftBellChime('bell');
+        if (currentSettings.soundEnabled) playSoftBellChime('bell');
         if (
-          settings.notificationsEnabled &&
+          currentSettings.notificationsEnabled &&
           typeof Notification !== 'undefined' &&
           Notification.permission === 'granted'
         ) {
@@ -182,7 +204,7 @@ export default function App() {
     checkReminders();
     const timer = window.setInterval(checkReminders, 10000);
     return () => window.clearInterval(timer);
-  }, [notes, settings.soundEnabled, settings.notificationsEnabled]);
+  }, []);
 
   // Global Shortcuts
   useEffect(() => {

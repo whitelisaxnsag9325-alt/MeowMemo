@@ -208,67 +208,76 @@ export function formatDateKey(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-export function playSoftBellChime(kind: 'bell' | 'check' | 'fold' = 'bell'): void {
-  try {
+let sharedAudioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
     const AudioCtx =
       window.AudioContext ||
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!AudioCtx) return null;
+    sharedAudioCtx = new AudioCtx();
+  }
+  return sharedAudioCtx;
+}
 
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
+export function playSoftBellChime(kind: 'bell' | 'check' | 'fold' = 'bell'): void {
+  // Schedule outside the synchronous click handler so UI updates paint with 0ms delay
+  requestAnimationFrame(() => {
+    try {
+      const ctx = getAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+      const now = ctx.currentTime;
 
-    if (kind === 'check') {
-      // Soft wooden pen tap / crisp tick
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, now); // D5
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-      gain.gain.setValueAtTime(0.06, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.16);
-    } else if (kind === 'fold') {
-      // Gentle paper rustle harmonic
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(420, now);
-      osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
-      gain.gain.setValueAtTime(0.045, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.14);
-    } else {
-      // Warm crystalline golden cat-bell double chime (C6 + G6)
-      const freqs = [1046.5, 1567.98];
-      freqs.forEach((f, idx) => {
+      if (kind === 'check') {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        const start = now + idx * 0.14;
-        osc.frequency.setValueAtTime(f, start);
-        gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.linearRampToValueAtTime(0.08, start + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.72);
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+        gain.gain.setValueAtTime(0.06, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.75);
-      });
+        osc.start(now);
+        osc.stop(now + 0.16);
+      } else if (kind === 'fold') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
+        gain.gain.setValueAtTime(0.045, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.14);
+      } else {
+        const freqs = [1046.5, 1567.98];
+        freqs.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          const start = now + idx * 0.14;
+          osc.frequency.setValueAtTime(f, start);
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(0.08, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.72);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.75);
+        });
+      }
+    } catch {
+      // Ignore autoplay or WebAudio restrictions cleanly
     }
-
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 1000);
-  } catch {
-    // Ignore autoplay or WebAudio restrictions cleanly
-  }
+  });
 }
 
 export function noteToMarkdown(note: Note, notebookName?: string): string {

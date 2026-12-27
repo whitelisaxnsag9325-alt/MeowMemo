@@ -97,15 +97,14 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({
         })}
       </nav>
 
-      <motion.button
+      <button
         type="button"
-        whileTap={{ scale: 0.92 }}
         className="btn-prominent mobile-compose-fab"
         onClick={onCreateNote}
         aria-label="新建备忘"
       >
         <Plus size={26} strokeWidth={2.4} />
-      </motion.button>
+      </button>
     </div>
   );
 };

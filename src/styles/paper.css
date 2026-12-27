@@ -87,9 +87,12 @@
   cursor: pointer;
   text-align: left;
   transition:
-    box-shadow 220ms var(--ease-snappy),
-    border-color 220ms var(--ease-snappy),
-    transform 220ms var(--ease-spring);
+    box-shadow 140ms ease,
+    border-color 140ms ease;
+}
+
+.note-card:active {
+  transform: scale(0.992);
 }
 
 .note-card:hover {

@@ -104,10 +104,9 @@
   cursor: pointer;
   user-select: none;
   transition:
-    background-color 160ms var(--ease-snappy),
-    color 160ms var(--ease-snappy),
-    transform 160ms var(--ease-spring),
-    border-color 160ms ease;
+    background-color 100ms ease,
+    color 100ms ease,
+    border-color 100ms ease;
 }
 
 .glass-btn:hover:not(:disabled) {
@@ -151,9 +150,8 @@
     0 5px 16px color-mix(in srgb, var(--accent-btn-bg, var(--accent)) 32%, transparent),
     inset 0 1px 0 rgba(255, 255, 255, 0.3);
   transition:
-    background-color 180ms var(--ease-snappy),
-    transform 180ms var(--ease-spring),
-    box-shadow 180ms var(--ease-snappy);
+    background-color 110ms ease,
+    box-shadow 110ms ease;
 }
 
 .btn-prominent:hover:not(:disabled) {
@@ -183,7 +181,7 @@
   font-weight: 550;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 150ms ease, transform 160ms var(--ease-spring);
+  transition: background-color 110ms ease;
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -210,7 +208,7 @@
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 150ms ease, transform 160ms var(--ease-spring);
+  transition: background-color 110ms ease;
 }
 
 .btn-destructive:hover {

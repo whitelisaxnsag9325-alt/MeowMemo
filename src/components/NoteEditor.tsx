@@ -1011,10 +1011,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         transition={{ type: 'spring', stiffness: 460, damping: 32 }}
                         className="checklist-item-row"
                       >
-                        <motion.button
+                        <button
                           type="button"
                           disabled={isTrashed}
-                          whileTap={{ scale: 0.85 }}
                           onClick={() => onToggleCheckItem(note.id, item.id)}
                           className={`check-box-btn ${item.done ? 'is-done' : ''}`}
                           role="checkbox"
@@ -1030,10 +1029,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                               strokeLinejoin="round"
                               initial={false}
                               animate={{ pathLength: item.done ? 1 : 0, opacity: item.done ? 1 : 0 }}
-                              transition={{ type: 'spring', stiffness: 480, damping: 30 }}
+                              transition={{ type: 'spring', stiffness: 520, damping: 32 }}
                             />
                           </svg>
-                        </motion.button>
+                        </button>
 
                         <input
                           type="text"

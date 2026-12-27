@@ -310,9 +310,8 @@ export const TasksHubView: React.FC<TasksHubViewProps> = ({
                     exit={{ opacity: 0, height: 0, overflow: 'hidden' }}
                     className="checklist-item-row"
                   >
-                    <motion.button
+                    <button
                       type="button"
-                      whileTap={{ scale: 0.85 }}
                       className="check-box-btn"
                       role="checkbox"
                       aria-checked={false}

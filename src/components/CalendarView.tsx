@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Menu, Plus } from 'lucide-react';
 import { MOOD_META, MoodId, Note } from '../types/memo';
 import { formatDateKey, formatRelativeDate } from '../utils/storage';
@@ -44,12 +43,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const year = viewMonth.getFullYear();
   const month = viewMonth.getMonth();
 
+  // Compute exact weeks needed (35 cells for 5-week months, 42 only when 6th week is needed)
   const calendarDays = useMemo(() => {
     const firstDay = new Date(year, month, 1);
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
     const startOffset = firstDay.getDay();
+    const totalCells = startOffset + daysInMonth > 35 ? 42 : 35;
     const startDate = new Date(year, month, 1 - startOffset);
     const cells: Date[] = [];
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < totalCells; i++) {
       cells.push(new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i));
     }
     return cells;
@@ -82,9 +84,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   }, [selectedKey]);
 
   return (
-    <main id="main-editor" className="calendar-workspace" aria-label="情绪日历与今日手帐">
-      <div style={{ maxWidth: 960, margin: '0 auto 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+    <main id="main-editor" className="calendar-workspace" aria-label="手帐日历与情绪记录">
+      <div className="calendar-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
           {showSidebarToggle && (
             <button
               type="button"
@@ -92,23 +94,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               onClick={onToggleSidebar}
               aria-label="打开或收起侧边栏"
             >
-              <Menu size={17} />
+              <Menu size={20} />
             </button>
           )}
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h1
               style={{
                 margin: 0,
                 fontFamily: 'var(--font-display)',
-                fontSize: 'clamp(1.45rem, 2.4vw, 1.9rem)',
+                fontSize: 'clamp(1.25rem, 2.2vw, 1.8rem)',
                 fontWeight: 700,
                 letterSpacing: '-0.02em',
+                whiteSpace: 'nowrap',
               }}
             >
-              情绪日历 · 今日手帐
+              手帐日历
             </h1>
-            <p style={{ margin: '2px 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-              用猫咪印章记录每一天的温度，让认真过日子的痕迹清晰可见
+            <p className="calendar-subtitle">
+              按日期回看每天的记录与猫咪心情印章
             </p>
           </div>
         </div>
@@ -116,6 +119,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         <button
           type="button"
           className="btn-secondary"
+          style={{ minHeight: 40, padding: '6px 14px', fontSize: '0.86rem' }}
           onClick={() => {
             setViewMonth(new Date(today.getFullYear(), today.getMonth(), 1));
             setSelectedKey(todayKey);
@@ -126,19 +130,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
       </div>
 
       <div className="calendar-container">
-        {/* Left: Opaque Stationery Monthly Calendar Matrix */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-          className="calendar-card paper-surface paper-tone-cream paper-pattern-dot"
-        >
+        {/* Monthly Calendar Grid — Full-width responsive, zero horizontal overflow */}
+        <section className="calendar-card paper-surface paper-tone-cream">
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              marginBottom: 18,
+              marginBottom: 12,
             }}
           >
             <button
@@ -147,14 +146,14 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               onClick={() => setViewMonth(new Date(year, month - 1, 1))}
               aria-label="上一个月"
             >
-              <ChevronLeft size={18} />
+              <ChevronLeft size={20} />
             </button>
             <h2
               className="tabular-nums"
               style={{
                 margin: 0,
                 fontFamily: 'var(--font-display)',
-                fontSize: '1.2rem',
+                fontSize: '1.12rem',
                 fontWeight: 700,
               }}
             >
@@ -166,7 +165,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               onClick={() => setViewMonth(new Date(year, month + 1, 1))}
               aria-label="下一个月"
             >
-              <ChevronRight size={18} />
+              <ChevronRight size={20} />
             </button>
           </div>
 
@@ -187,10 +186,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               const hasReminder = dayNotes.some((n) => n.reminder && !n.reminder.completed);
 
               return (
-                <motion.button
+                <button
                   key={key}
                   type="button"
-                  whileTap={{ scale: 0.94 }}
                   onClick={() => setSelectedKey(key)}
                   className={`calendar-day-cell ${isOther ? 'is-other-month' : ''} ${
                     isToday ? 'is-today' : ''
@@ -202,21 +200,22 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     className="tabular-nums"
                     style={{
                       fontSize: '0.84rem',
-                      fontWeight: isToday || isSelected ? 700 : 500,
+                      fontWeight: isToday || isSelected ? 700 : 550,
                       color: isToday ? 'var(--accent)' : 'var(--ink-primary)',
+                      lineHeight: 1.15,
                     }}
                   >
                     {date.getDate()}
                   </span>
 
                   {firstMood ? (
-                    <CatMoodStamp mood={firstMood} size={20} />
+                    <CatMoodStamp mood={firstMood} size={17} />
                   ) : dayNotes.length > 0 ? (
                     <span
                       style={{
                         display: 'inline-flex',
                         gap: 3,
-                        height: 20,
+                        height: 17,
                         alignItems: 'center',
                       }}
                     >
@@ -233,31 +232,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       ))}
                     </span>
                   ) : (
-                    <span style={{ height: 20 }} />
+                    <span style={{ height: 17 }} />
                   )}
 
                   {hasReminder && (
-                    <span style={{ position: 'absolute', top: 4, right: 4, color: 'var(--signal-bell)' }}>
+                    <span style={{ position: 'absolute', top: 3, right: 3, color: 'var(--signal-bell)' }}>
                       <GoldenBellIcon size={10} />
                     </span>
                   )}
-                </motion.button>
+                </button>
               );
             })}
           </div>
 
-          {/* Monthly Mood Summary Strip */}
-          <div
-            style={{
-              marginTop: 20,
-              paddingTop: 16,
-              borderTop: '1px solid var(--border-subtle)',
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 10,
-              justifyContent: 'space-between',
-            }}
-          >
+          {/* Compact Single-Row Scrollable Mood Strip */}
+          <div className="calendar-mood-strip" aria-label="本月心情统计">
             {MOOD_LIST.map((m) => (
               <div
                 key={m}
@@ -269,9 +258,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   borderRadius: 'var(--radius-pill)',
                   background: 'var(--surface-secondary)',
                   fontSize: '0.78rem',
+                  flexShrink: 0,
                 }}
               >
-                <CatMoodStamp mood={m} size={18} />
+                <CatMoodStamp mood={m} size={17} />
                 <span style={{ color: 'var(--ink-secondary)' }}>{MOOD_META[m].label}</span>
                 <strong className="tabular-nums" style={{ color: 'var(--ink-primary)' }}>
                   {monthlyMoodCounts[m]}
@@ -279,18 +269,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               </div>
             ))}
           </div>
-        </motion.div>
+        </section>
 
-        {/* Right: Selected Day Detail Card */}
-        <motion.div
-          key={selectedKey}
-          initial={{ opacity: 0, x: 8 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+        {/* Selected Day Detail Card */}
+        <section
           className="calendar-card paper-surface paper-tone-cream"
-          style={{ display: 'flex', flexDirection: 'column', gap: 14 }}
+          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+          aria-label="选定日期的记录"
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-tertiary)', fontWeight: 600 }}>
                 选定日期
@@ -300,7 +287,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                 style={{
                   margin: '2px 0 0',
                   fontFamily: 'var(--font-display)',
-                  fontSize: '1.15rem',
+                  fontSize: '1.1rem',
                 }}
               >
                 {selectedDateObj.toLocaleDateString('zh-CN', {
@@ -314,9 +301,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               type="button"
               className="btn-prominent"
               onClick={() => onCreateNoteForDate(selectedDateObj)}
-              style={{ minHeight: 34, padding: '6px 12px', fontSize: '0.82rem' }}
+              style={{ minHeight: 40, padding: '6px 14px', fontSize: '0.86rem' }}
             >
-              <Plus size={15} strokeWidth={2.2} />
+              <Plus size={16} strokeWidth={2.3} />
               <span>记这一天</span>
             </button>
           </div>
@@ -324,15 +311,15 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           {selectedNotes.length === 0 ? (
             <div
               style={{
-                padding: '36px 16px',
+                padding: '24px 16px',
                 textAlign: 'center',
                 borderRadius: 'var(--radius-md)',
                 background: 'var(--surface-secondary)',
                 color: 'var(--ink-secondary)',
-                fontSize: '0.86rem',
+                fontSize: '0.88rem',
               }}
             >
-              这一天还没有留下纸页，点击上方按钮补记一条心情或小事吧。
+              这一天还没有记录，点右上角「记这一天」随时补记。
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -341,23 +328,23 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                   key={note.id}
                   type="button"
                   onClick={() => onSelectNote(note.id)}
-                  className={`note-card paper-surface paper-tone-${note.paperTone} paper-pattern-${note.paperPattern}`}
-                  style={{ padding: 14, width: '100%' }}
+                  className={`note-card paper-surface paper-tone-${note.paperTone}`}
+                  style={{ padding: '14px 16px', width: '100%' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 4 }}>
-                    <strong style={{ fontSize: '0.92rem', color: 'var(--ink-primary)' }}>
+                    <strong style={{ fontSize: '0.96rem', color: 'var(--ink-primary)' }}>
                       {note.title || '无标题备忘'}
                     </strong>
                     {note.mood && <CatMoodStamp mood={note.mood} size={19} />}
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-tertiary)' }} className="tabular-nums">
+                  <div style={{ fontSize: '0.8rem', color: 'var(--ink-tertiary)' }} className="tabular-nums">
                     更新于 {formatRelativeDate(note.updatedAt)}
                   </div>
                 </button>
               ))}
             </div>
           )}
-        </motion.div>
+        </section>
       </div>
     </main>
   );
