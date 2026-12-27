@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "MeowMemo",
+  "short_name": "MeowMemo",
+  "description": "MeowMemo — 喵喵备忘 Notepad & Reminder，支持离线缓存与本地隐私备份",
+  "version": "1.0.0.8",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#FAF3EC",
+  "theme_color": "#FAF3EC",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/meowmemo-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
