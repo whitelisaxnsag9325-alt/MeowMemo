@@ -1,179 +1,153 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
-  APP_NAME_ZH,
-  APP_VERSION,
-  AppSettings,
-  NavSection,
-  Note,
-  ReminderTarget,
-  RepeatCadence,
-  TodoItem,
-  UndoEntry,
-} from './types/memo';
+  ArrowUpDown,
+  LayoutGrid,
+  List,
+  Menu,
+  PanelLeft,
+  Plus,
+  Search,
+  Settings2,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
-  computeNextReminderTime,
+  AppSettings,
+  NavView,
+  PlatformIconKey,
+  PlatformMeta,
+  ProjectItem,
+  SortOrder,
+  UndoEntry,
+} from './types/project';
+import { findPlatform, getAllPlatforms } from './data/platforms';
+import {
+  buildBackupPayload,
+  copyTextToClipboard,
   downloadTextFile,
   generateId,
-  getNoteDisplayTitle,
-  loadHasCreatedNote,
-  loadInitialData,
-  markHasCreatedNote,
-  playSoftBellChime,
-  saveNotes,
+  loadVaultData,
+  parseBackupPayload,
+  playSoftFeedbackTone,
+  saveCustomPlatforms,
+  saveProjects,
   saveSettings,
-  saveTodos,
 } from './utils/storage';
 import { Sidebar } from './components/Sidebar';
-import { NoteList } from './components/NoteList';
-import { NoteEditor } from './components/NoteEditor';
-import { TasksHubView } from './components/TasksHubView';
-import { CalendarView } from './components/CalendarView';
-import { ReminderSheet } from './components/ReminderSheet';
-import { CommandPalette } from './components/CommandPalette';
-import { ExportStudioSheet } from './components/ExportStudioSheet';
-import { SettingsAboutSheet } from './components/SettingsAboutSheet';
 import { MobileTabBar } from './components/MobileTabBar';
-import { DestructiveConfirmDialog, DueReminderBanner, UndoToast } from './components/Overlays';
+import { ProjectCard } from './components/ProjectCard';
+import { SwipeableProjectRow } from './components/SwipeableProjectRow';
+import { ProjectDraftPayload, ProjectFormSheet } from './components/ProjectFormSheet';
+import { PlatformsOverview } from './components/PlatformsOverview';
+import { PlatformManagerSheet } from './components/PlatformManagerSheet';
+import { SettingsAboutSheet } from './components/SettingsAboutSheet';
+import { UndoToast } from './components/Overlays';
+import { getPlatformVars, PlatformIcon } from './components/icons/PlatformIcons';
 
-const ACTIVE_SECTION_KEY = 'meowmemo_active_section_v1';
-const VALID_SECTIONS: NavSection[] = ['all', 'folded', 'reminders', 'calendar', 'trash'];
+const ACTIVE_VIEW_KEY = 'meowvault_active_view_v1';
+const VALID_VIEWS: NavView[] = ['all', 'platforms', 'starred'];
 
-function loadInitialSection(): NavSection {
+function loadInitialView(): NavView {
   try {
-    const hash = window.location.hash.replace(/^#/, '') as NavSection;
-    if (VALID_SECTIONS.includes(hash)) return hash;
-    const saved = localStorage.getItem(ACTIVE_SECTION_KEY) as NavSection | null;
-    if (saved && VALID_SECTIONS.includes(saved)) return saved;
+    const hash = window.location.hash.replace(/^#/, '') as NavView;
+    if (VALID_VIEWS.includes(hash)) return hash;
+    const saved = localStorage.getItem(ACTIVE_VIEW_KEY) as NavView | null;
+    if (saved && VALID_VIEWS.includes(saved)) return saved;
   } catch {
     // ignore
   }
   return 'all';
 }
 
+const SORT_LABELS: Record<SortOrder, string> = {
+  updated: '最近更新',
+  visited: '最近访问',
+  name: '名称排序',
+};
+
+const SORT_CYCLE: SortOrder[] = ['updated', 'visited', 'name'];
+
 export default function App() {
-  const initial = useMemo(() => loadInitialData(), []);
+  const initial = useMemo(() => loadVaultData(), []);
 
-  // Completely decoupled data stores: pure Memos (notes) & standalone Todos (todos)
-  const [notes, setNotes] = useState<Note[]>(initial.notes);
-  const [todos, setTodos] = useState<TodoItem[]>(initial.todos);
-  const [settings, setSettings] = useState<AppSettings>(() => {
-    const s = initial.settings;
-    // Automatically keep browser notification switch permanently enabled once granted
-    if (
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'granted' &&
-      !s.notificationsDisabledByUser
-    ) {
-      return { ...s, notificationsEnabled: true };
-    }
-    return s;
-  });
-  const [hasCreatedNote, setHasCreatedNote] = useState<boolean>(() =>
-    loadHasCreatedNote(initial.notes)
+  const [projects, setProjects] = useState<ProjectItem[]>(initial.projects);
+  const [customPlatforms, setCustomPlatforms] = useState<PlatformMeta[]>(
+    initial.customPlatforms
   );
+  const [settings, setSettings] = useState<AppSettings>(initial.settings);
 
-  const markCreatedOnce = useCallback(() => {
-    markHasCreatedNote();
-    setHasCreatedNote(true);
-  }, []);
-
-  const [activeSection, setActiveSection] = useState<NavSection>(loadInitialSection);
-  const returnSectionRef = useRef<NavSection | null>(null);
-  const [todoInputFocusTick, setTodoInputFocusTick] = useState(0);
+  const [activeView, setActiveView] = useState<NavView>(loadInitialView);
+  const [selectedPlatformId, setSelectedPlatformId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
-  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(() => {
-    const first = initial.notes.find((n) => !n.trashedAt);
-    return first ? first.id : null;
-  });
-  // Uncommitted new-note draft: only added to notes[] when user explicitly clicks ✓ confirm
-  const [draftNote, setDraftNote] = useState<Note | null>(null);
-  const discardedDraftRef = useRef<Note | null>(null);
-
-  // Responsive viewport detection
   const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 860px)').matches : false
   );
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
-  const [mobileEditorOpen, setMobileEditorOpen] = useState(false);
 
-  // Modal sheets (strictly one at a time)
-  const [reminderTargetRef, setReminderTargetRef] = useState<{
-    kind: 'note' | 'todo';
-    id: string;
-  } | null>(null);
-  const [exportTargetId, setExportTargetId] = useState<string | null>(null);
-  const [commandOpen, setCommandOpen] = useState(false);
+  // Strictly one sheet open at a time (Apple HIG sheets.md)
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
+  const [presetPlatformId, setPresetPlatformId] = useState<string | null>(null);
+  const [platformManagerOpen, setPlatformManagerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const [unlockedNoteIds, setUnlockedNoteIds] = useState<Set<string>>(() => new Set());
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
+  const [freshProjectId, setFreshProjectId] = useState<string | null>(null);
+  const freshTimerRef = useRef<number | null>(null);
+
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastHasUndo, setToastHasUndo] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
 
-  const [dueReminderRef, setDueReminderRef] = useState<{
-    kind: 'note' | 'todo';
-    id: string;
-  } | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [confirmState, setConfirmState] = useState<{
-    title: string;
-    description: string;
-    confirmLabel: string;
-    onConfirm: () => void;
-  } | null>(null);
+  // Refs for debounced + pagehide flush
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
+  const customPlatformsRef = useRef(customPlatforms);
+  customPlatformsRef.current = customPlatforms;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
 
-  // Persist active tab & sync URL hash via replaceState (tabs are peer views, never Back traps!)
+  const allPlatforms = useMemo(
+    () => getAllPlatforms(customPlatforms),
+    [customPlatforms]
+  );
+
+  // Persist active view & sync hash via replaceState (peer tabs never create back traps)
   useEffect(() => {
     try {
-      localStorage.setItem(ACTIVE_SECTION_KEY, activeSection);
-      if (!window.history.state?.mmOverlay) {
-        const nextHash = `#${activeSection}`;
+      localStorage.setItem(ACTIVE_VIEW_KEY, activeView);
+      if (!window.history.state?.mvOverlay) {
+        const nextHash = `#${activeView}`;
         if (window.location.hash !== nextHash) {
-          window.history.replaceState({ mmRoot: true, section: activeSection }, '', nextHash);
+          window.history.replaceState({ mvRoot: true, view: activeView }, '', nextHash);
         }
       }
     } catch {
       // ignore
     }
-  }, [activeSection]);
+  }, [activeView]);
 
-  // Intercept iPhone edge-swipe Back / browser Back for overlays & mobile editor so staying on 待办 never bounces back to 备忘!
+  // History interception for modals & drawer on mobile so iPhone edge-swipe back cleanly dismisses overlays
   const hasOverlayOpen = Boolean(
-    reminderTargetRef ||
-      settingsOpen ||
-      exportTargetId ||
-      commandOpen ||
-      drawerOpen ||
-      confirmState ||
-      (isNarrowViewport && mobileEditorOpen)
+    isNarrowViewport && (formOpen || platformManagerOpen || settingsOpen || drawerOpen)
   );
   const overlayPushedRef = useRef(false);
   const overlayCloseRef = useRef<() => void>(() => {});
   overlayCloseRef.current = () => {
-    if (confirmState) {
-      setConfirmState(null);
-    } else if (reminderTargetRef) {
-      setReminderTargetRef(null);
-    } else if (exportTargetId) {
-      setExportTargetId(null);
-    } else if (commandOpen) {
-      setCommandOpen(false);
+    if (formOpen) {
+      setFormOpen(false);
+    } else if (platformManagerOpen) {
+      setPlatformManagerOpen(false);
     } else if (settingsOpen) {
       setSettingsOpen(false);
     } else if (drawerOpen) {
       setDrawerOpen(false);
-    } else if (mobileEditorOpen) {
-      setDraftNote(null);
-      setMobileEditorOpen(false);
-      if (returnSectionRef.current) {
-        setActiveSection(returnSectionRef.current);
-        returnSectionRef.current = null;
-      }
     }
   };
 
@@ -182,20 +156,20 @@ export default function App() {
       overlayPushedRef.current = true;
       try {
         window.history.pushState(
-          { mmOverlay: true, section: activeSection },
+          { mvOverlay: true, view: activeView },
           '',
-          window.location.hash || `#${activeSection}`
+          window.location.hash || `#${activeView}`
         );
       } catch {
         // ignore
       }
     } else if (!hasOverlayOpen && overlayPushedRef.current) {
       overlayPushedRef.current = false;
-      if (window.history.state?.mmOverlay) {
+      if (window.history.state?.mvOverlay) {
         window.history.back();
       }
     }
-  }, [hasOverlayOpen, activeSection]);
+  }, [hasOverlayOpen, activeView]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -215,35 +189,26 @@ export default function App() {
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Keep latest state in refs for non-blocking background persistence & reminder timer
-  const notesRef = useRef(notes);
-  notesRef.current = notes;
-  const todosRef = useRef(todos);
-  todosRef.current = todos;
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
-
-  // Debounced localStorage writes so taps and keystrokes never stall main thread
+  // Debounced persistence
   useEffect(() => {
-    const t = window.setTimeout(() => saveNotes(notes), 140);
+    const t = window.setTimeout(() => saveProjects(projects), 120);
     return () => window.clearTimeout(t);
-  }, [notes]);
+  }, [projects]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => saveTodos(todos), 140);
+    const t = window.setTimeout(() => saveCustomPlatforms(customPlatforms), 120);
     return () => window.clearTimeout(t);
-  }, [todos]);
+  }, [customPlatforms]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => saveSettings(settings), 140);
+    const t = window.setTimeout(() => saveSettings(settings), 120);
     return () => window.clearTimeout(t);
   }, [settings]);
 
-  // Immediate flush on close, backgrounding, or PWA auto-update reload
   useEffect(() => {
     const flush = () => {
-      saveNotes(notesRef.current);
-      saveTodos(todosRef.current);
+      saveProjects(projectsRef.current);
+      saveCustomPlatforms(customPlatformsRef.current);
       saveSettings(settingsRef.current);
     };
     window.addEventListener('pagehide', flush);
@@ -262,7 +227,7 @@ export default function App() {
     const syncThemeChrome = () => {
       const isDark =
         settings.appearance === 'dark' || (settings.appearance === 'system' && mq.matches);
-      const themeColor = isDark ? '#191412' : '#FAF3EC';
+      const themeColor = isDark ? '#0E1117' : '#F2F4F8';
       const colorScheme = isDark ? 'dark' : 'light';
 
       if (settings.appearance === 'system') {
@@ -310,140 +275,43 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null);
       setToastHasUndo(false);
-    }, 5200);
+    }, 4800);
   }, []);
 
   const pushUndoSnapshot = useCallback(
     (label: string) => {
       setUndoStack((prev) => [
-        ...prev.slice(-24),
+        ...prev.slice(-20),
         {
           id: generateId('undo'),
           label,
-          notesSnapshot: notes,
-          todosSnapshot: todos,
-          selectedNoteId,
+          projectsSnapshot: projects,
+          customPlatformsSnapshot: customPlatforms,
         },
       ]);
     },
-    [notes, todos, selectedNoteId]
+    [projects, customPlatforms]
   );
 
   const handleUndo = useCallback(() => {
-    if (discardedDraftRef.current) {
-      const restored = discardedDraftRef.current;
-      discardedDraftRef.current = null;
-      setDraftNote(restored);
-      setMobileEditorOpen(true);
-      showToast('已恢复未保存的新建草稿', false);
-      return;
-    }
     setUndoStack((prev) => {
       if (prev.length === 0) return prev;
       const last = prev[prev.length - 1];
-      setNotes(last.notesSnapshot);
-      setTodos(last.todosSnapshot);
-      if (last.selectedNoteId) setSelectedNoteId(last.selectedNoteId);
+      setProjects(last.projectsSnapshot);
+      setCustomPlatforms(last.customPlatformsSnapshot);
       showToast(`已撤销：${last.label}`, false);
       return prev.slice(0, -1);
     });
   }, [showToast]);
 
-  // Unified Reminder Polling Engine (checks both standalone Todos and Memos)
-  useEffect(() => {
-    const checkReminders = () => {
-      const now = Date.now();
-      const currentSettings = settingsRef.current;
-
-      const dueTodo = todosRef.current.find(
-        (t) =>
-          !t.done &&
-          t.reminder &&
-          !t.reminder.completed &&
-          t.reminder.dueAt <= now &&
-          (!t.reminder.firedAt || t.reminder.firedAt < t.reminder.dueAt) &&
-          (!t.reminder.snoozedUntil || t.reminder.snoozedUntil <= now)
-      );
-
-      if (dueTodo) {
-        setDueReminderRef({ kind: 'todo', id: dueTodo.id });
-        setTodos((prev) =>
-          prev.map((t) =>
-            t.id === dueTodo.id && t.reminder
-              ? { ...t, reminder: { ...t.reminder, firedAt: now } }
-              : t
-          )
-        );
-        if (currentSettings.soundEnabled) playSoftBellChime('bell');
-        if (
-          currentSettings.notificationsEnabled &&
-          typeof Notification !== 'undefined' &&
-          Notification.permission === 'granted'
-        ) {
-          try {
-            new Notification(`${APP_NAME_ZH} · 待办提醒`, {
-              body: dueTodo.text,
-              icon: './assets/icon-192.png',
-            });
-          } catch {
-            // ignore
-          }
-        }
-        return;
-      }
-
-      const dueNote = notesRef.current.find(
-        (n) =>
-          !n.trashedAt &&
-          n.reminder &&
-          !n.reminder.completed &&
-          n.reminder.dueAt <= now &&
-          (!n.reminder.firedAt || n.reminder.firedAt < n.reminder.dueAt) &&
-          (!n.reminder.snoozedUntil || n.reminder.snoozedUntil <= now)
-      );
-
-      if (dueNote) {
-        setDueReminderRef({ kind: 'note', id: dueNote.id });
-        setNotes((prev) =>
-          prev.map((n) =>
-            n.id === dueNote.id && n.reminder
-              ? { ...n, reminder: { ...n.reminder, firedAt: now } }
-              : n
-          )
-        );
-        if (currentSettings.soundEnabled) playSoftBellChime('bell');
-        if (
-          currentSettings.notificationsEnabled &&
-          typeof Notification !== 'undefined' &&
-          Notification.permission === 'granted'
-        ) {
-          try {
-            new Notification(`${APP_NAME_ZH} · 备忘提醒`, {
-              body: getNoteDisplayTitle(dueNote) || '你有一条到点的备忘',
-              icon: './assets/icon-192.png',
-            });
-          } catch {
-            // ignore
-          }
-        }
-      }
-    };
-
-    checkReminders();
-    const timer = window.setInterval(checkReminders, 10000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  // Global Shortcuts
+  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        setReminderTargetRef(null);
-        setExportTargetId(null);
-        setSettingsOpen(false);
-        setCommandOpen((v) => !v);
+        if (activeView === 'platforms') setActiveView('all');
+        window.requestAnimationFrame(() => searchInputRef.current?.focus());
       } else if (mod && e.key === '\\') {
         e.preventDefault();
         setSidebarOpen((v) => !v);
@@ -457,760 +325,420 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [undoStack.length, handleUndo]);
+  }, [activeView, undoStack.length, handleUndo]);
 
-  const counts = useMemo(() => {
-    const active = notes.filter((n) => !n.trashedAt);
-    const openTodos = todos.filter((t) => !t.done);
-    const hasDueReminders = openTodos.some((t) => Boolean(t.reminder && !t.reminder.completed));
+  const platformCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const p of projects) {
+      map[p.platformId] = (map[p.platformId] ?? 0) + 1;
+    }
+    return map;
+  }, [projects]);
 
-    return {
-      all: active.length,
-      folded: active.filter((n) => n.folded).length,
-      todoCount: openTodos.length,
-      hasDueReminders,
-      trash: notes.filter((n) => Boolean(n.trashedAt)).length,
-    };
-  }, [notes, todos]);
+  const starredCount = useMemo(
+    () => projects.filter((p) => p.starred).length,
+    [projects]
+  );
 
-  const visibleNotes = useMemo(() => {
+  const visibleProjects = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return notes
-      .filter((n) => {
-        if (activeSection === 'trash') {
-          if (!n.trashedAt) return false;
-        } else {
-          if (n.trashedAt) return false;
-          if (activeSection === 'folded' && !n.folded) return false;
+    return projects
+      .filter((item) => {
+        if (activeView === 'starred' && !item.starred) return false;
+        if (activeView === 'all' && selectedPlatformId && item.platformId !== selectedPlatformId) {
+          return false;
         }
         if (!q) return true;
-        const hay = [n.title, n.locked ? '' : n.content, ...n.tags].join(' ').toLowerCase();
+        const plt = findPlatform(item.platformId, customPlatforms);
+        const hay = [
+          item.name,
+          item.url,
+          item.description,
+          item.secondaryLink?.label ?? '',
+          item.secondaryLink?.url ?? '',
+          plt.name,
+          ...item.tags,
+        ]
+          .join(' ')
+          .toLowerCase();
         return hay.includes(q);
       })
       .sort((a, b) => {
-        if (activeSection !== 'trash' && a.folded !== b.folded) {
-          return Number(b.folded) - Number(a.folded);
+        if (a.starred !== b.starred) return Number(b.starred) - Number(a.starred);
+        if (settings.sortOrder === 'visited') {
+          const av = a.lastVisitedAt ?? 0;
+          const bv = b.lastVisitedAt ?? 0;
+          if (bv !== av) return bv - av;
+          return b.visitCount - a.visitCount;
+        }
+        if (settings.sortOrder === 'name') {
+          return a.name.localeCompare(b.name, 'zh-CN');
         }
         return b.updatedAt - a.updatedAt;
       });
-  }, [notes, activeSection, searchQuery]);
+  }, [projects, activeView, selectedPlatformId, searchQuery, customPlatforms, settings.sortOrder]);
 
-  const currentSectionTitle = useMemo(() => {
-    if (activeSection === 'all') return '全部备忘';
-    if (activeSection === 'folded') return '置顶收藏';
-    if (activeSection === 'reminders') return '待办';
-    if (activeSection === 'calendar') return '手帐日历';
-    if (activeSection === 'trash') return '废纸篓';
-    return '全部备忘';
-  }, [activeSection]);
-
-  const selectedNote = useMemo(
-    () => draftNote ?? notes.find((n) => n.id === selectedNoteId) ?? null,
-    [draftNote, notes, selectedNoteId]
+  // Platform filter chips shown in the top horizontal strip
+  const filterStripPlatforms = useMemo(
+    () =>
+      allPlatforms.filter(
+        (p) =>
+          p.featured ||
+          p.isCustom ||
+          (platformCounts[p.id] ?? 0) > 0 ||
+          selectedPlatformId === p.id
+      ),
+    [allPlatforms, platformCounts, selectedPlatformId]
   );
 
-  // Open an uncommitted new-note draft (only saved after clicking ✓ confirm)
-  const handleCreateNote = useCallback(
-    (customDate?: Date) => {
-      const now = customDate ? customDate.getTime() : Date.now();
-      const freshDraft: Note = {
-        id: generateId('draft'),
-        title: '',
-        content: '',
-        checklist: [],
-        tags: [],
-        folded: activeSection === 'folded',
-        paperTone: settings.defaultPaperTone,
-        paperPattern: settings.defaultPaperPattern,
-        fontStyle: 'sans',
-        createdAt: now,
-        updatedAt: Date.now(),
-      };
-
-      discardedDraftRef.current = null;
-      setDraftNote(freshDraft);
-      if (activeSection === 'calendar' || activeSection === 'reminders') {
-        returnSectionRef.current = activeSection;
-        setActiveSection('all');
-      } else {
-        returnSectionRef.current = null;
-        if (activeSection === 'trash') setActiveSection('all');
-      }
-      setMobileEditorOpen(true);
-    },
-    [activeSection, settings.defaultPaperTone, settings.defaultPaperPattern]
+  const selectedPlatform = useMemo(
+    () =>
+      selectedPlatformId
+        ? allPlatforms.find((p) => p.id === selectedPlatformId) ?? null
+        : null,
+    [allPlatforms, selectedPlatformId]
   );
 
-  const [freshNoteId, setFreshNoteId] = useState<string | null>(null);
-  const freshTimerRef = useRef<number | null>(null);
+  const viewTitle = useMemo(() => {
+    if (activeView === 'platforms') return '全部平台';
+    if (activeView === 'starred') return '星标常用';
+    if (selectedPlatform) return selectedPlatform.name;
+    return '全部项目';
+  }, [activeView, selectedPlatform]);
 
-  const markFreshNote = useCallback((id: string) => {
+  const markFresh = useCallback((id: string) => {
     if (freshTimerRef.current) window.clearTimeout(freshTimerRef.current);
-    setFreshNoteId(id);
-    freshTimerRef.current = window.setTimeout(() => setFreshNoteId(null), 600);
+    setFreshProjectId(id);
+    freshTimerRef.current = window.setTimeout(() => setFreshProjectId(null), 500);
   }, []);
 
-  const handleConfirmCreateDraft = useCallback(() => {
-    if (!draftNote) return;
-    const hasContent = Boolean(
-      draftNote.title.trim() ||
-        draftNote.content.trim() ||
-        (draftNote.images && draftNote.images.length > 0)
-    );
-    if (!hasContent) return;
+  const openAddSheet = useCallback((platformPreset?: string) => {
+    setPlatformManagerOpen(false);
+    setSettingsOpen(false);
+    setDrawerOpen(false);
+    setEditingProject(null);
+    setPresetPlatformId(platformPreset ?? null);
+    setFormOpen(true);
+  }, []);
 
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
+  const openEditSheet = useCallback((project: ProjectItem) => {
+    setPlatformManagerOpen(false);
+    setSettingsOpen(false);
+    setDrawerOpen(false);
+    setEditingProject(project);
+    setPresetPlatformId(null);
+    setFormOpen(true);
+  }, []);
 
-    const committed: Note = {
-      ...draftNote,
-      id: generateId('note'),
-      updatedAt: Date.now(),
-    };
-    setNotes((prev) => [committed, ...prev]);
-    markCreatedOnce();
-    setSelectedNoteId(committed.id);
-    setDraftNote(null);
-    discardedDraftRef.current = null;
-    setMobileEditorOpen(false);
-    markFreshNote(committed.id);
-    if (settings.soundEnabled) playSoftBellChime('check');
-    showToast('已新建备忘');
-  }, [draftNote, markCreatedOnce, markFreshNote, settings.soundEnabled, showToast]);
-
-  const handleCancelDraft = useCallback(() => {
-    if (!draftNote) return;
-    const hasContent = Boolean(
-      draftNote.title.trim() ||
-        draftNote.content.trim() ||
-        (draftNote.images && draftNote.images.length > 0)
-    );
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-    if (hasContent) {
-      discardedDraftRef.current = draftNote;
-      showToast('已取消新建草稿', true);
-    }
-    setDraftNote(null);
-    setMobileEditorOpen(false);
-    if (returnSectionRef.current) {
-      setActiveSection(returnSectionRef.current);
-      returnSectionRef.current = null;
-    }
-  }, [draftNote, showToast]);
-
-  // Pure Memo Quick Capture (never creates a todo!)
-  const handleQuickCapture = useCallback(
-    (text: string, dueAt?: number) => {
+  const handleSaveProject = useCallback(
+    (payload: ProjectDraftPayload, editingId?: string) => {
       const now = Date.now();
-      const newNote: Note = {
-        id: generateId('note'),
-        title: text,
-        content: '',
-        checklist: [],
-        tags: [],
-        folded: activeSection === 'folded',
-        paperTone: settings.defaultPaperTone,
-        paperPattern: settings.defaultPaperPattern,
-        fontStyle: 'sans',
-        reminder: dueAt ? { dueAt, repeat: 'none', completed: false } : undefined,
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      setNotes((prev) => [newNote, ...prev]);
-      markCreatedOnce();
-      setSelectedNoteId(newNote.id);
-      markFreshNote(newNote.id);
-      if (settings.soundEnabled) playSoftBellChime(dueAt ? 'bell' : 'check');
-      showToast(dueAt ? '已记下并设好提醒' : '已快速记下');
+      if (editingId) {
+        setProjects((prev) =>
+          prev.map((p) =>
+            p.id === editingId
+              ? {
+                  ...p,
+                  ...payload,
+                  updatedAt: now,
+                }
+              : p
+          )
+        );
+        setFormOpen(false);
+        setEditingProject(null);
+        if (settings.soundEnabled) playSoftFeedbackTone('save');
+        showToast('已保存项目修改');
+      } else {
+        const created: ProjectItem = {
+          id: generateId('prj'),
+          ...payload,
+          visitCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        };
+        setProjects((prev) => [created, ...prev]);
+        setFormOpen(false);
+        markFresh(created.id);
+        if (activeView === 'platforms') {
+          setActiveView('all');
+          setSelectedPlatformId(payload.platformId);
+        } else if (
+          activeView === 'all' &&
+          selectedPlatformId &&
+          selectedPlatformId !== payload.platformId
+        ) {
+          setSelectedPlatformId(payload.platformId);
+        }
+        if (settings.soundEnabled) playSoftFeedbackTone('save');
+        const plt = findPlatform(payload.platformId, customPlatforms);
+        showToast(`已添加到「${plt.name}」`);
+      }
     },
     [
-      activeSection,
-      settings.defaultPaperTone,
-      settings.defaultPaperPattern,
+      activeView,
+      selectedPlatformId,
+      customPlatforms,
       settings.soundEnabled,
+      markFresh,
       showToast,
-      markFreshNote,
-      markCreatedOnce,
     ]
   );
 
-  // Standalone Todo CRUD (100% isolated from Memos!)
-  const handleAddTodo = useCallback(
-    (text: string, dueAt?: number) => {
-      const now = Date.now();
-      const item: TodoItem = {
-        id: generateId('todo'),
-        text,
-        done: false,
-        reminder: dueAt ? { dueAt, repeat: 'none', completed: false } : undefined,
-        createdAt: now,
-        updatedAt: now,
-      };
-      setTodos((prev) => [item, ...prev]);
-      if (settings.soundEnabled) playSoftBellChime(dueAt ? 'bell' : 'check');
-      showToast(dueAt ? '已添加待办并开启提醒' : '已添加待办');
+  const handleDeleteProject = useCallback(
+    (projectId: string) => {
+      const target = projects.find((p) => p.id === projectId);
+      if (!target) return;
+      pushUndoSnapshot(`删除「${target.name}」`);
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      setOpenSwipeId(null);
+      showToast(`已删除「${target.name}」`, true);
     },
-    [settings.soundEnabled, showToast]
+    [projects, pushUndoSnapshot, showToast]
   );
 
-  const handleToggleTodo = useCallback(
-    (todoId: string) => {
-      setTodos((prev) =>
-        prev.map((t) => {
-          if (t.id !== todoId) return t;
-          const nextDone = !t.done;
-          let nextReminder = t.reminder;
-          if (nextDone && t.reminder && !t.reminder.completed) {
-            const nextCycle = computeNextReminderTime(t.reminder.dueAt, t.reminder.repeat);
-            nextReminder = nextCycle
-              ? { ...t.reminder, dueAt: nextCycle, firedAt: undefined, snoozedUntil: undefined }
-              : { ...t.reminder, completed: true };
-          }
-          return {
-            ...t,
-            done: nextDone,
-            reminder: nextReminder,
-            updatedAt: Date.now(),
-          };
-        })
+  const handleToggleStar = useCallback(
+    (projectId: string) => {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === projectId ? { ...p, starred: !p.starred, updatedAt: Date.now() } : p
+        )
       );
-      if (settings.soundEnabled) playSoftBellChime('check');
+      if (settings.soundEnabled) playSoftFeedbackTone('star');
     },
     [settings.soundEnabled]
   );
 
-  const handleDeleteTodo = useCallback(
-    (todoId: string) => {
-      pushUndoSnapshot('删除待办');
-      setTodos((prev) => prev.filter((t) => t.id !== todoId));
-      showToast('已删除待办', true);
-    },
-    [pushUndoSnapshot, showToast]
-  );
+  const handleVisitProject = useCallback((project: ProjectItem) => {
+    const now = Date.now();
+    setProjects((prev) =>
+      prev.map((p) =>
+        p.id === project.id
+          ? { ...p, visitCount: p.visitCount + 1, lastVisitedAt: now }
+          : p
+      )
+    );
+  }, []);
 
-  const handleClearCompletedTodos = useCallback(() => {
-    pushUndoSnapshot('清空已完成待办');
-    setTodos((prev) => prev.filter((t) => !t.done));
-    showToast('已清空已完成待办', true);
-  }, [pushUndoSnapshot, showToast]);
-
-  const handleUpdateNote = useCallback(
-    (noteId: string, patch: Partial<Note>, recordUndo = false) => {
-      if (draftNote && draftNote.id === noteId) {
-        setDraftNote((prev) => (prev ? { ...prev, ...patch, updatedAt: Date.now() } : prev));
-        return;
-      }
-      if (recordUndo) pushUndoSnapshot('修改备忘内容');
-      setNotes((prev) =>
-        prev.map((n) => (n.id === noteId ? { ...n, ...patch, updatedAt: Date.now() } : n))
-      );
-    },
-    [draftNote, pushUndoSnapshot]
-  );
-
-  const handleToggleFold = useCallback(
-    (noteId: string) => {
-      if (draftNote && draftNote.id === noteId) {
-        setDraftNote((prev) => (prev ? { ...prev, folded: !prev.folded } : prev));
+  const handleCopyUrl = useCallback(
+    async (project: ProjectItem) => {
+      const ok = await copyTextToClipboard(project.url);
+      if (ok) {
+        if (settings.soundEnabled) playSoftFeedbackTone('copy');
+        showToast('已复制项目网址');
       } else {
-        setNotes((prev) =>
-          prev.map((n) => (n.id === noteId ? { ...n, folded: !n.folded } : n))
-        );
+        showToast('复制失败，请手动复制网址');
       }
-      if (settings.soundEnabled) playSoftBellChime('fold');
-    },
-    [draftNote, settings.soundEnabled]
-  );
-
-  const handleDuplicateNote = useCallback(
-    (noteId: string) => {
-      const target = notes.find((n) => n.id === noteId);
-      if (!target) return;
-      const now = Date.now();
-      const copy: Note = {
-        ...target,
-        id: generateId('note'),
-        title: target.title ? `${target.title}（副本）` : '',
-        reminder: undefined,
-        createdAt: now,
-        updatedAt: now,
-      };
-      setNotes((prev) => [copy, ...prev]);
-      setSelectedNoteId(copy.id);
-      showToast('已复制为新的一页');
-    },
-    [notes, showToast]
-  );
-
-  const handleTrashNote = useCallback(
-    (noteId: string) => {
-      pushUndoSnapshot('移入废纸篓');
-      setNotes((prev) =>
-        prev.map((n) => (n.id === noteId ? { ...n, trashedAt: Date.now(), folded: false } : n))
-      );
-      if (selectedNoteId === noteId) {
-        const next = visibleNotes.find((n) => n.id !== noteId);
-        setSelectedNoteId(next ? next.id : null);
-        setMobileEditorOpen(false);
-      }
-      showToast('已移入废纸篓', true);
-    },
-    [pushUndoSnapshot, selectedNoteId, visibleNotes, showToast]
-  );
-
-  const handleRestoreNote = useCallback(
-    (noteId: string) => {
-      setNotes((prev) =>
-        prev.map((n) => (n.id === noteId ? { ...n, trashedAt: undefined, updatedAt: Date.now() } : n))
-      );
-      showToast('已恢复到全部备忘');
-    },
-    [showToast]
-  );
-
-  const handlePermanentDeleteNote = useCallback(
-    (noteId: string) => {
-      setConfirmState({
-        title: '永久删除这一页？',
-        description: '删除后将无法恢复此页备忘。',
-        confirmLabel: '永久删除',
-        onConfirm: () => {
-          setNotes((prev) => prev.filter((n) => n.id !== noteId));
-          if (selectedNoteId === noteId) setSelectedNoteId(null);
-          setConfirmState(null);
-          showToast('已永久删除');
-        },
-      });
-    },
-    [selectedNoteId, showToast]
-  );
-
-  const handleEmptyTrash = useCallback(() => {
-    setConfirmState({
-      title: '清空废纸篓？',
-      description: `废纸篓中的 ${counts.trash} 页备忘将被彻底移除，此操作无法撤销。`,
-      confirmLabel: '清空废纸篓',
-      onConfirm: () => {
-        setNotes((prev) => prev.filter((n) => !n.trashedAt));
-        setSelectedNoteId(null);
-        setConfirmState(null);
-        showToast('废纸篓已清空');
-      },
-    });
-  }, [counts.trash, showToast]);
-
-  // Unified Reminder Handlers (works identically for pure Memos AND standalone Todos)
-  const handleSaveReminder = useCallback(
-    (kind: 'note' | 'todo', id: string, dueAt: number, repeat: RepeatCadence) => {
-      const nextRem = { dueAt, repeat, completed: false, firedAt: undefined, snoozedUntil: undefined };
-      if (kind === 'todo') {
-        setTodos((prev) =>
-          prev.map((t) => (t.id === id ? { ...t, reminder: nextRem, updatedAt: Date.now() } : t))
-        );
-      } else if (draftNote && draftNote.id === id) {
-        setDraftNote((prev) => (prev ? { ...prev, reminder: nextRem, updatedAt: Date.now() } : prev));
-      } else {
-        setNotes((prev) =>
-          prev.map((n) => (n.id === id ? { ...n, reminder: nextRem, updatedAt: Date.now() } : n))
-        );
-      }
-      if (settings.soundEnabled) playSoftBellChime('bell');
-      showToast('提醒已设定');
-    },
-    [draftNote, settings.soundEnabled, showToast]
-  );
-
-  const handleClearReminder = useCallback(
-    (kind: 'note' | 'todo', id: string) => {
-      if (kind === 'todo') {
-        setTodos((prev) =>
-          prev.map((t) => (t.id === id ? { ...t, reminder: undefined, updatedAt: Date.now() } : t))
-        );
-      } else if (draftNote && draftNote.id === id) {
-        setDraftNote((prev) => (prev ? { ...prev, reminder: undefined, updatedAt: Date.now() } : prev));
-      } else {
-        setNotes((prev) =>
-          prev.map((n) => (n.id === id ? { ...n, reminder: undefined, updatedAt: Date.now() } : n))
-        );
-      }
-      showToast('已移除提醒');
-    },
-    [draftNote, showToast]
-  );
-
-  const handleSnoozeTo = useCallback(
-    (kind: 'note' | 'todo', id: string, targetTs: number, label: string) => {
-      const patchReminder = (r: NonNullable<Note['reminder']>) => ({
-        ...r,
-        dueAt: targetTs,
-        snoozedUntil: targetTs,
-        firedAt: undefined,
-        completed: false,
-      });
-
-      if (kind === 'todo') {
-        setTodos((prev) =>
-          prev.map((t) =>
-            t.id === id && t.reminder ? { ...t, reminder: patchReminder(t.reminder) } : t
-          )
-        );
-      } else if (draftNote && draftNote.id === id) {
-        setDraftNote((prev) =>
-          prev && prev.reminder ? { ...prev, reminder: patchReminder(prev.reminder) } : prev
-        );
-      } else {
-        setNotes((prev) =>
-          prev.map((n) =>
-            n.id === id && n.reminder ? { ...n, reminder: patchReminder(n.reminder) } : n
-          )
-        );
-      }
-      setDueReminderRef(null);
-      if (settings.soundEnabled) playSoftBellChime('fold');
-      showToast(`已设为稍后提醒：${label}`);
-    },
-    [draftNote, settings.soundEnabled, showToast]
-  );
-
-  const handleCompleteReminder = useCallback(
-    (kind: 'note' | 'todo', id: string) => {
-      if (kind === 'todo') {
-        setTodos((prev) =>
-          prev.map((t) => {
-            if (t.id !== id) return t;
-            const nextCycle = t.reminder
-              ? computeNextReminderTime(t.reminder.dueAt, t.reminder.repeat)
-              : null;
-            if (nextCycle && t.reminder) {
-              return {
-                ...t,
-                reminder: { ...t.reminder, dueAt: nextCycle, firedAt: undefined, snoozedUntil: undefined },
-                updatedAt: Date.now(),
-              };
-            }
-            return {
-              ...t,
-              done: true,
-              reminder: t.reminder ? { ...t.reminder, completed: true } : undefined,
-              updatedAt: Date.now(),
-            };
-          })
-        );
-      } else {
-        setNotes((prev) =>
-          prev.map((n) => {
-            if (n.id !== id || !n.reminder) return n;
-            const nextCycle = computeNextReminderTime(n.reminder.dueAt, n.reminder.repeat);
-            if (nextCycle) {
-              return {
-                ...n,
-                reminder: { ...n.reminder, dueAt: nextCycle, firedAt: undefined, snoozedUntil: undefined },
-              };
-            }
-            return { ...n, reminder: { ...n.reminder, completed: true } };
-          })
-        );
-      }
-      setDueReminderRef(null);
-      if (settings.soundEnabled) playSoftBellChime('check');
-      showToast('提醒已完成');
     },
     [settings.soundEnabled, showToast]
   );
 
-  const handleToggleNotifications = useCallback(
-    async (nextEnabled: boolean): Promise<{ ok: boolean; message?: string }> => {
-      if (!nextEnabled) {
-        setSettings((s) => ({
-          ...s,
-          notificationsEnabled: false,
-          notificationsDisabledByUser: true,
-        }));
-        return { ok: true, message: '已关闭系统通知（仍保留应用内响铃横幅）' };
-      }
-
-      if (typeof Notification === 'undefined') {
-        setSettings((s) => ({ ...s, notificationsEnabled: false }));
-        return {
-          ok: false,
-          message: '当前环境不支持系统通知，请从主屏图标打开后开启（当前使用应用内横幅）',
-        };
-      }
-
-      // Already permanently granted — toggle ON instantly without re-prompting!
-      if (Notification.permission === 'granted') {
-        setSettings((s) => ({
-          ...s,
-          notificationsEnabled: true,
-          notificationsDisabledByUser: false,
-        }));
-        return { ok: true, message: '系统通知已开启并永久生效' };
-      }
-
-      if (Notification.permission === 'denied') {
-        setSettings((s) => ({ ...s, notificationsEnabled: false }));
-        return {
-          ok: false,
-          message: '系统已拦截通知，请在浏览器或 iPhone 系统设置中允许通知',
-        };
-      }
-
-      try {
-        const perm = await Notification.requestPermission();
-        const granted = perm === 'granted';
-        setSettings((s) => ({
-          ...s,
-          notificationsEnabled: granted,
-          notificationsDisabledByUser: !granted,
-        }));
-        return granted
-          ? { ok: true, message: '已一次性授权，系统通知将永久生效' }
-          : { ok: false, message: '未授予通知权限，将使用应用内铃铛横幅提醒' };
-      } catch {
-        return { ok: false, message: '请求通知权限失败，将使用应用内铃铛横幅' };
-      }
+  const handleCreateCustomPlatform = useCallback(
+    (input: {
+      name: string;
+      description?: string;
+      iconKey: PlatformIconKey;
+      accentLight: string;
+      accentDark: string;
+    }): PlatformMeta => {
+      const created: PlatformMeta = {
+        id: generateId('plt'),
+        name: input.name.trim(),
+        description: input.description?.trim() || '自定义个人项目平台',
+        iconKey: input.iconKey,
+        accentLight: input.accentLight,
+        accentDark: input.accentDark,
+        isCustom: true,
+        urlPlaceholder: 'https://example.com',
+      };
+      setCustomPlatforms((prev) => [...prev, created]);
+      showToast(`已新增平台「${created.name}」`);
+      return created;
     },
-    []
+    [showToast]
   );
 
-  const buildBackupPayload = useCallback(() => {
-    return JSON.stringify(
-      {
-        app: 'MeowMemo',
-        version: APP_VERSION,
-        exportedAt: new Date().toISOString(),
-        notes,
-        todos,
-      },
-      null,
-      2
-    );
-  }, [notes, todos]);
-
-  const handleExportBackup = useCallback(() => {
-    const stamp = new Date().toISOString().slice(0, 10);
-    downloadTextFile(
-      `MeowMemo-backup-v${APP_VERSION}-${stamp}.json`,
-      buildBackupPayload(),
-      'application/json;charset=utf-8'
-    );
-    setSettings((s) => ({ ...s, lastBackupAt: Date.now() }));
-    showToast('已导出本地 JSON 备份文件');
-  }, [buildBackupPayload, showToast]);
-
-  const handleCopyBackupJson = useCallback(async () => {
-    try {
-      await navigator.clipboard.writeText(buildBackupPayload());
-      setSettings((s) => ({ ...s, lastBackupAt: Date.now() }));
-      return true;
-    } catch {
-      return false;
-    }
-  }, [buildBackupPayload]);
-
-  const handleImportBackup = useCallback(
-    (jsonText: string, mode: 'merge' | 'replace' = 'merge') => {
-      try {
-        const parsed = JSON.parse(jsonText);
-        if (!Array.isArray(parsed.notes) && !Array.isArray(parsed.todos)) {
-          return { ok: false, message: '备份格式不正确，未找到有效数据。' };
-        }
-        pushUndoSnapshot(mode === 'merge' ? '合并导入备份' : '覆盖恢复备份');
-
-        const rawNotes: Note[] = Array.isArray(parsed.notes) ? parsed.notes : [];
-        const incomingTodos: TodoItem[] = Array.isArray(parsed.todos) ? [...parsed.todos] : [];
-        const cleanedNotes: Note[] = [];
-
-        // Gracefully split legacy checklist notes if importing an older backup file
-        for (const n of rawNotes) {
-          const list = Array.isArray(n.checklist) ? n.checklist : [];
-          if (!n.trashedAt && list.length > 0 && incomingTodos.length === 0) {
-            const isPureTodo = !n.content?.trim() && (!n.images || n.images.length === 0);
-            list.forEach((chk, idx) => {
-              if (!chk.text?.trim()) return;
-              incomingTodos.push({
-                id: generateId('todo'),
-                text: chk.text.trim(),
-                done: Boolean(chk.done),
-                reminder: idx === 0 && isPureTodo ? n.reminder : undefined,
-                createdAt: chk.createdAt || n.createdAt || Date.now(),
-                updatedAt: n.updatedAt || Date.now(),
-              });
-            });
-            if (!isPureTodo) cleanedNotes.push({ ...n, checklist: [] });
-          } else {
-            cleanedNotes.push({ ...n, checklist: [] });
-          }
-        }
-
-        if (cleanedNotes.length > 0) markCreatedOnce();
-
-        if (mode === 'replace') {
-          setNotes(cleanedNotes);
-          setTodos(incomingTodos);
-          const firstActive = cleanedNotes.find((n) => !n.trashedAt);
-          setSelectedNoteId(firstActive ? firstActive.id : null);
-          return {
-            ok: true,
-            message: `已恢复 ${cleanedNotes.length} 页备忘、${incomingTodos.length} 条待办`,
-          };
-        }
-
-        let addedNotes = 0;
-        let updatedNotes = 0;
-        setNotes((prev) => {
-          const byId = new Map(prev.map((n) => [n.id, n]));
-          for (const item of cleanedNotes) {
-            const existing = byId.get(item.id);
-            if (!existing) {
-              byId.set(item.id, item);
-              addedNotes++;
-            } else if ((item.updatedAt ?? 0) > (existing.updatedAt ?? 0)) {
-              byId.set(item.id, item);
-              updatedNotes++;
-            }
-          }
-          return Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
-        });
-
-        let addedTodos = 0;
-        setTodos((prev) => {
-          const byId = new Map(prev.map((t) => [t.id, t]));
-          for (const item of incomingTodos) {
-            if (!byId.has(item.id)) {
-              byId.set(item.id, item);
-              addedTodos++;
-            }
-          }
-          return Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
-        });
-
-        return {
-          ok: true,
-          message: `合并完成：新增 ${addedNotes} 页备忘、${addedTodos} 条待办，更新 ${updatedNotes} 页`,
-        };
-      } catch {
-        return { ok: false, message: '无法解析 JSON 内容，请确认备份文件或文本完整。' };
+  const handleDeleteCustomPlatform = useCallback(
+    (platformId: string) => {
+      const target = customPlatforms.find((p) => p.id === platformId);
+      if (!target) return;
+      pushUndoSnapshot(`删除平台「${target.name}」`);
+      setCustomPlatforms((prev) => prev.filter((p) => p.id !== platformId));
+      setProjects((prev) =>
+        prev.map((item) =>
+          item.platformId === platformId ? { ...item, platformId: 'other' } : item
+        )
+      );
+      if (selectedPlatformId === platformId) {
+        setSelectedPlatformId(null);
       }
+      showToast(`已删除平台「${target.name}」，旗下项目已移至其他网站`, true);
     },
-    [pushUndoSnapshot, markCreatedOnce]
+    [customPlatforms, selectedPlatformId, pushUndoSnapshot, showToast]
   );
 
-  const handleSelectNote = useCallback(
-    (noteId: string) => {
-      setDraftNote(null);
-      setSelectedNoteId(noteId);
-      setMobileEditorOpen(true);
-      if (activeSection === 'calendar' || activeSection === 'reminders') {
-        returnSectionRef.current = activeSection;
-        setActiveSection('all');
-      } else {
-        returnSectionRef.current = null;
-      }
-    },
-    [activeSection]
-  );
-
-  const handleSelectSection = useCallback((section: NavSection) => {
-    returnSectionRef.current = null;
-    setDraftNote(null);
-    setActiveSection(section);
-    setMobileEditorOpen(false);
+  const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  const resolvedReminderTarget = useMemo<ReminderTarget | null>(() => {
-    if (!reminderTargetRef) return null;
-    if (reminderTargetRef.kind === 'todo') {
-      const t = todos.find((item) => item.id === reminderTargetRef.id);
-      if (!t) return null;
-      return { kind: 'todo', id: t.id, title: t.text, reminder: t.reminder };
-    }
-    const n =
-      draftNote && draftNote.id === reminderTargetRef.id
-        ? draftNote
-        : notes.find((item) => item.id === reminderTargetRef.id);
-    if (!n) return null;
-    return { kind: 'note', id: n.id, title: getNoteDisplayTitle(n), reminder: n.reminder };
-  }, [reminderTargetRef, todos, notes, draftNote]);
+  const handleCycleSort = useCallback(() => {
+    setSettings((prev) => {
+      const next =
+        SORT_CYCLE[(SORT_CYCLE.indexOf(prev.sortOrder) + 1) % SORT_CYCLE.length];
+      return { ...prev, sortOrder: next };
+    });
+  }, []);
 
-  const resolvedDueReminder = useMemo<ReminderTarget | null>(() => {
-    if (!dueReminderRef) return null;
-    if (dueReminderRef.kind === 'todo') {
-      const t = todos.find((item) => item.id === dueReminderRef.id);
-      if (!t) return null;
-      return { kind: 'todo', id: t.id, title: t.text, reminder: t.reminder };
-    }
-    const n = notes.find((item) => item.id === dueReminderRef.id);
-    if (!n) return null;
-    return {
-      kind: 'note',
-      id: n.id,
-      title: getNoteDisplayTitle(n) || '备忘提醒',
-      reminder: n.reminder,
-    };
-  }, [dueReminderRef, todos, notes]);
+  const handleExportBackup = useCallback(() => {
+    const payload = buildBackupPayload(projects, customPlatforms);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(
+      `meowmemo-projects-${stamp}.json`,
+      JSON.stringify(payload, null, 2)
+    );
+    setSettings((prev) => ({ ...prev, lastBackupAt: Date.now() }));
+    showToast('已导出项目库 JSON 备份');
+  }, [projects, customPlatforms, showToast]);
 
-  const exportTargetNote = useMemo(
-    () => notes.find((n) => n.id === exportTargetId) ?? null,
-    [notes, exportTargetId]
+  const handleCopyBackupJson = useCallback(async () => {
+    const payload = buildBackupPayload(projects, customPlatforms);
+    const ok = await copyTextToClipboard(JSON.stringify(payload));
+    if (ok) {
+      setSettings((prev) => ({ ...prev, lastBackupAt: Date.now() }));
+    }
+    return ok;
+  }, [projects, customPlatforms]);
+
+  const handleImportBackup = useCallback(
+    (jsonText: string, mode: 'merge' | 'replace'): { ok: boolean; message: string } => {
+      const parsed = parseBackupPayload(jsonText);
+      if (!parsed.ok || !parsed.projects) {
+        return { ok: false, message: parsed.error || '导入失败' };
+      }
+
+      pushUndoSnapshot(mode === 'replace' ? '覆盖恢复备份' : '合并导入备份');
+
+      if (mode === 'replace') {
+        setProjects(parsed.projects);
+        setCustomPlatforms(parsed.customPlatforms ?? []);
+        return {
+          ok: true,
+          message: `已恢复 ${parsed.projects.length} 个项目与 ${(parsed.customPlatforms ?? []).length} 个自定义平台`,
+        };
+      }
+
+      // Smart merge: dedupe by id or normalized URL
+      const existingIds = new Set(projects.map((p) => p.id));
+      const existingUrls = new Set(projects.map((p) => p.url.toLowerCase()));
+      const incomingProjects = parsed.projects.filter(
+        (p) => !existingIds.has(p.id) && !existingUrls.has(p.url.toLowerCase())
+      );
+
+      const existingPlatformIds = new Set(customPlatforms.map((p) => p.id));
+      const incomingPlatforms = (parsed.customPlatforms ?? []).filter(
+        (p) => !existingPlatformIds.has(p.id)
+      );
+
+      setProjects((prev) => [...incomingProjects, ...prev]);
+      if (incomingPlatforms.length > 0) {
+        setCustomPlatforms((prev) => [...prev, ...incomingPlatforms]);
+      }
+
+      return {
+        ok: true,
+        message: `智能合并完成：新增 ${incomingProjects.length} 个项目，跳过 ${
+          parsed.projects.length - incomingProjects.length
+        } 个重复项`,
+      };
+    },
+    [projects, customPlatforms, pushUndoSnapshot]
   );
 
-  const toggleSidebarHandler = useCallback(() => {
-    if (isNarrowViewport) setDrawerOpen((v) => !v);
-    else setSidebarOpen((v) => !v);
-  }, [isNarrowViewport]);
+  const handleSelectView = useCallback((view: NavView, platformId: string | null = null) => {
+    setActiveView(view);
+    setSelectedPlatformId(platformId);
+    setOpenSwipeId(null);
+  }, []);
+
+  const effectiveLayout: 'grid' | 'list' = isNarrowViewport ? 'list' : settings.layoutMode;
 
   return (
     <MotionConfig reducedMotion="user">
+      <a href="#main-workspace" className="skip-link">
+        跳转到项目列表
+      </a>
+
       <div className="app-shell desk-backdrop">
-        <a href="#main-editor" className="skip-link">
-          跳至正文编辑区
-        </a>
+        {/* Desktop Floating Liquid Glass Sidebar */}
+        <AnimatePresence initial={false}>
+          {!isNarrowViewport && sidebarOpen && (
+            <motion.div
+              className="desktop-sidebar-wrap"
+              initial={{ opacity: 0, x: -16 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -16 }}
+              transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+              style={{ flexShrink: 0 }}
+            >
+              <Sidebar
+                activeView={activeView}
+                selectedPlatformId={selectedPlatformId}
+                platforms={allPlatforms}
+                platformCounts={platformCounts}
+                totalCount={projects.length}
+                starredCount={starredCount}
+                onSelectView={handleSelectView}
+                onAddProject={openAddSheet}
+                onOpenPlatformManager={() => {
+                  setFormOpen(false);
+                  setSettingsOpen(false);
+                  setPlatformManagerOpen(true);
+                }}
+                onOpenSettings={() => {
+                  setFormOpen(false);
+                  setPlatformManagerOpen(false);
+                  setSettingsOpen(true);
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/* Pane 1: Calm Floating Liquid Glass Sidebar (Zero per-frame width reflow) */}
-        {!isNarrowViewport && sidebarOpen && !focusMode && (
-          <div className="desktop-sidebar-wrap" style={{ display: 'flex', flexShrink: 0 }}>
-            <Sidebar
-              activeSection={activeSection}
-              counts={counts}
-              onSelectSection={handleSelectSection}
-              onCreateNote={() => handleCreateNote()}
-              onOpenSettings={() => setSettingsOpen(true)}
-            />
-          </div>
-        )}
-
-        {/* Slide-over Sidebar Drawer on Compact / Tablet (120fps pure GPU translateX) */}
+        {/* Mobile Slide-Over Sidebar Drawer */}
         <AnimatePresence>
-          {drawerOpen && (
+          {isNarrowViewport && drawerOpen && (
             <motion.div
               className="sheet-backdrop"
               style={{ justifyContent: 'flex-start', alignItems: 'stretch', padding: 0 }}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
+              transition={{ duration: 0.18 }}
               onClick={() => setDrawerOpen(false)}
             >
               <motion.div
-                initial={{ x: '-100%' }}
+                initial={{ x: -290 }}
                 animate={{ x: 0 }}
-                exit={{ x: '-100%' }}
-                transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
+                exit={{ x: -290 }}
+                transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
                 onClick={(e) => e.stopPropagation()}
-                style={{ display: 'flex', height: '100%', willChange: 'transform' }}
+                style={{ width: 286, maxWidth: '84vw', height: '100%' }}
               >
                 <Sidebar
                   isDrawer
                   onCloseDrawer={() => setDrawerOpen(false)}
-                  activeSection={activeSection}
-                  counts={counts}
-                  onSelectSection={handleSelectSection}
-                  onCreateNote={() => handleCreateNote()}
+                  activeView={activeView}
+                  selectedPlatformId={selectedPlatformId}
+                  platforms={allPlatforms}
+                  platformCounts={platformCounts}
+                  totalCount={projects.length}
+                  starredCount={starredCount}
+                  onSelectView={handleSelectView}
+                  onAddProject={openAddSheet}
+                  onOpenPlatformManager={() => {
+                    setDrawerOpen(false);
+                    setPlatformManagerOpen(true);
+                  }}
                   onOpenSettings={() => {
                     setDrawerOpen(false);
                     setSettingsOpen(true);
@@ -1221,184 +749,440 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Main Workspace Switch: Standalone Todo / Calendar / Pure Memos */}
-        {activeSection === 'reminders' ? (
-          <TasksHubView
-            todos={todos}
-            defaultSnoozeMinutes={settings.snoozeMinutes ?? 15}
-            focusInputTick={todoInputFocusTick}
-            showSidebarToggle={!sidebarOpen || isNarrowViewport}
-            onToggleSidebar={toggleSidebarHandler}
-            onAddTodo={handleAddTodo}
-            onToggleTodo={handleToggleTodo}
-            onDeleteTodo={handleDeleteTodo}
-            onClearCompleted={handleClearCompletedTodos}
-            onSnoozeTodoTo={(todoId, targetTs, label) =>
-              handleSnoozeTo('todo', todoId, targetTs, label)
-            }
-            onOpenTodoReminder={(todoId) => setReminderTargetRef({ kind: 'todo', id: todoId })}
-          />
-        ) : activeSection === 'calendar' ? (
-          <CalendarView
-            notes={notes}
-            showSidebarToggle={!sidebarOpen || isNarrowViewport}
-            onToggleSidebar={toggleSidebarHandler}
-            onSelectNote={handleSelectNote}
-            onCreateNoteForDate={(d) => handleCreateNote(d)}
-          />
-        ) : (
-          <>
-            {!focusMode && (
-              <NoteList
-                title={currentSectionTitle}
-                section={activeSection}
-                notes={visibleNotes}
-                hasCreatedNote={hasCreatedNote}
-                selectedNoteId={selectedNoteId}
-                freshNoteId={freshNoteId}
-                searchQuery={searchQuery}
-                showSidebarToggle={!sidebarOpen || isNarrowViewport}
-                mobileHidden={mobileEditorOpen}
-                onSearchChange={setSearchQuery}
-                onSelectNote={handleSelectNote}
-                onCreateNote={() => handleCreateNote()}
-                onQuickCapture={handleQuickCapture}
-                onToggleFold={handleToggleFold}
-                onTrashNote={handleTrashNote}
-                onRestoreNote={handleRestoreNote}
-                onPermanentDeleteNote={handlePermanentDeleteNote}
-                onEmptyTrash={handleEmptyTrash}
-                onToggleSidebar={toggleSidebarHandler}
-              />
-            )}
+        {/* Main Project Vault Workspace */}
+        <main id="main-workspace" className="vault-workspace">
+          {/* Top Liquid Glass Single-Row Toolbar */}
+          <header className="scroll-edge-top">
+            <div className="vault-toolbar liquid-glass">
+              <div className="toolbar-group" style={{ minWidth: 0 }}>
+                {isNarrowViewport ? (
+                  <button
+                    type="button"
+                    className="glass-btn"
+                    onClick={() => setDrawerOpen(true)}
+                    aria-label="打开平台侧栏"
+                  >
+                    <Menu size={20} strokeWidth={1.9} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="glass-btn"
+                    onClick={() => setSidebarOpen((v) => !v)}
+                    aria-label={sidebarOpen ? '收起侧栏' : '展开侧栏'}
+                    title={sidebarOpen ? '收起侧栏 (⌘\\)' : '展开侧栏 (⌘\\)'}
+                  >
+                    <PanelLeft size={19} strokeWidth={1.85} />
+                  </button>
+                )}
 
-            <NoteEditor
-              note={selectedNote}
-              isDraft={Boolean(draftNote)}
-              focusMode={focusMode}
-              showCoilBinding={settings.showCoilBinding}
-              hasPasscode={Boolean(settings.passcodeHash)}
-              passcodeHash={settings.passcodeHash}
-              unlockedNoteIds={unlockedNoteIds}
-              mobileHidden={!mobileEditorOpen}
-              onUnlockNote={(id) => setUnlockedNoteIds((prev) => new Set(prev).add(id))}
-              onRequestSetPasscode={() => {
-                setSettingsOpen(true);
-                showToast('请先在偏好设置中设定 4 位私密口令');
-              }}
-              onMobileBack={() => {
-                if (document.activeElement instanceof HTMLElement) {
-                  document.activeElement.blur();
-                }
-                setMobileEditorOpen(false);
-                if (returnSectionRef.current) {
-                  setActiveSection(returnSectionRef.current);
-                  returnSectionRef.current = null;
-                }
-              }}
-              onConfirmCreateDraft={handleConfirmCreateDraft}
-              onCancelDraft={handleCancelDraft}
-              onToggleFocusMode={() => setFocusMode((v) => !v)}
-              onUpdateNote={handleUpdateNote}
-              onToggleFold={handleToggleFold}
-              onOpenReminder={(id) => setReminderTargetRef({ kind: 'note', id })}
-              onOpenExport={(id) => setExportTargetId(id)}
-              onDuplicateNote={handleDuplicateNote}
-              onTrashNote={handleTrashNote}
-              onRestoreNote={handleRestoreNote}
-              onPermanentDeleteNote={handlePermanentDeleteNote}
-              onCreateNote={() => handleCreateNote()}
-              onNotify={(msg) => showToast(msg)}
-            />
-          </>
-        )}
+                <div className="toolbar-title-block">
+                  {selectedPlatform && activeView === 'all' && (
+                    <span
+                      className="toolbar-platform-badge"
+                      style={getPlatformVars(selectedPlatform)}
+                    >
+                      <PlatformIcon iconKey={selectedPlatform.iconKey} size={17} />
+                    </span>
+                  )}
+                  <h1 className="vault-title">{viewTitle}</h1>
+                  {activeView !== 'platforms' && (
+                    <span className="vault-count-pill tabular-nums">
+                      {visibleProjects.length}
+                    </span>
+                  )}
+                </div>
+              </div>
 
-        {/* Mobile Floating Liquid Glass Bottom Tab Bar (120fps pure GPU indicator) */}
-        {!mobileEditorOpen && (
-          <MobileTabBar
-            activeSection={activeSection}
-            actionCount={counts.todoCount}
-            onSelectSection={handleSelectSection}
-            onCreateNote={() => {
-              if (activeSection === 'reminders') {
-                setTodoInputFocusTick((n) => n + 1);
-              } else {
-                handleCreateNote();
-              }
-            }}
-          />
-        )}
+              {/* Desktop inline search capsule */}
+              {activeView !== 'platforms' && !isNarrowViewport && (
+                <div className="search-capsule toolbar-search">
+                  <Search size={16} style={{ color: 'var(--ink-tertiary)', flexShrink: 0 }} />
+                  <input
+                    ref={searchInputRef}
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="搜索项目名、平台、域名或标签…"
+                    aria-label="搜索个人项目"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      className="search-clear-btn"
+                      onClick={() => setSearchQuery('')}
+                      aria-label="清除搜索"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              )}
 
-        {/* Modal Liquid Glass Sheets */}
-        <ReminderSheet
-          target={resolvedReminderTarget}
-          snoozeMinutes={settings.snoozeMinutes ?? 15}
-          notificationsEnabled={settings.notificationsEnabled}
-          onChangeSnoozeMinutes={(mins) => setSettings((prev) => ({ ...prev, snoozeMinutes: mins }))}
-          onToggleNotifications={handleToggleNotifications}
-          onSaveReminder={handleSaveReminder}
-          onSnoozeTo={handleSnoozeTo}
-          onClearReminder={handleClearReminder}
-          onClose={() => setReminderTargetRef(null)}
+              <div className="toolbar-group">
+                {activeView !== 'platforms' && (
+                  <button
+                    type="button"
+                    className="glass-btn"
+                    onClick={handleCycleSort}
+                    title={`排序方式：${SORT_LABELS[settings.sortOrder]}（点击切换）`}
+                    aria-label={`当前排序：${SORT_LABELS[settings.sortOrder]}，点击切换`}
+                  >
+                    <ArrowUpDown size={17} strokeWidth={1.85} />
+                    <span className="toolbar-label-desktop">
+                      {SORT_LABELS[settings.sortOrder]}
+                    </span>
+                  </button>
+                )}
+
+                {!isNarrowViewport && activeView !== 'platforms' && (
+                  <button
+                    type="button"
+                    className="glass-btn"
+                    onClick={() =>
+                      handleUpdateSettings({
+                        layoutMode: settings.layoutMode === 'grid' ? 'list' : 'grid',
+                      })
+                    }
+                    aria-label={settings.layoutMode === 'grid' ? '切换为列表视图' : '切换为卡片网格'}
+                    title={settings.layoutMode === 'grid' ? '切换为列表视图' : '切换为卡片网格'}
+                  >
+                    {settings.layoutMode === 'grid' ? (
+                      <List size={18} strokeWidth={1.9} />
+                    ) : (
+                      <LayoutGrid size={18} strokeWidth={1.9} />
+                    )}
+                  </button>
+                )}
+
+                {!isNarrowViewport && !sidebarOpen && (
+                  <button
+                    type="button"
+                    className="btn-prominent"
+                    style={{ minHeight: 40, padding: '8px 16px', fontSize: '0.88rem' }}
+                    onClick={() => openAddSheet(selectedPlatformId ?? undefined)}
+                  >
+                    <Plus size={17} strokeWidth={2.3} />
+                    <span>添加项目</span>
+                  </button>
+                )}
+
+                {isNarrowViewport && (
+                  <button
+                    type="button"
+                    className="glass-btn"
+                    onClick={() => setSettingsOpen(true)}
+                    aria-label="备份与偏好设置"
+                  >
+                    <Settings2 size={19} strokeWidth={1.9} />
+                  </button>
+                )}
+              </div>
+            </div>
+          </header>
+
+          {/* Scrollable Content Region */}
+          <div className="vault-scroll">
+            <div className="vault-content-inner">
+              {activeView === 'platforms' ? (
+                <PlatformsOverview
+                  platforms={allPlatforms}
+                  projects={projects}
+                  onOpenPlatform={(pltId) => {
+                    setActiveView('all');
+                    setSelectedPlatformId(pltId);
+                  }}
+                  onAddToPlatform={(pltId) => openAddSheet(pltId)}
+                  onOpenPlatformManager={() => setPlatformManagerOpen(true)}
+                />
+              ) : (
+                <div className="ios-view-enter">
+                  {/* Mobile Search Capsule */}
+                  {isNarrowViewport && (
+                    <div className="search-capsule mobile-search-capsule">
+                      <Search size={17} style={{ color: 'var(--ink-tertiary)', flexShrink: 0 }} />
+                      <input
+                        ref={searchInputRef}
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="搜索项目名、GitHub、腾讯云或网址…"
+                        aria-label="搜索个人项目"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          className="search-clear-btn"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="清除搜索"
+                        >
+                          <X size={15} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Platform Quick Filter Strip (Visible on All View) */}
+                  {activeView === 'all' && (
+                    <div className="platform-filter-bar" role="tablist" aria-label="按平台筛选">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={selectedPlatformId === null}
+                        className={`platform-filter-pill ${
+                          selectedPlatformId === null ? 'is-active' : ''
+                        }`}
+                        onClick={() => setSelectedPlatformId(null)}
+                      >
+                        <span>全部</span>
+                        <span className="filter-pill-count tabular-nums">{projects.length}</span>
+                      </button>
+
+                      {filterStripPlatforms.map((plt) => {
+                        const active = selectedPlatformId === plt.id;
+                        const count = platformCounts[plt.id] ?? 0;
+                        return (
+                          <button
+                            key={plt.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            className={`platform-filter-pill ${active ? 'is-active' : ''}`}
+                            style={getPlatformVars(plt)}
+                            onClick={() => setSelectedPlatformId(active ? null : plt.id)}
+                          >
+                            <PlatformIcon iconKey={plt.iconKey} size={15} />
+                            <span>{plt.name}</span>
+                            <span className="filter-pill-count tabular-nums">{count}</span>
+                          </button>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        className="platform-filter-pill is-manage"
+                        onClick={() => setPlatformManagerOpen(true)}
+                      >
+                        <SlidersHorizontal size={14} />
+                        <span>自定义平台</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Project Cards or Clean Empty State */}
+                  {visibleProjects.length === 0 ? (
+                    <section className="empty-vault-card" aria-label="空状态">
+                      {searchQuery.trim() ? (
+                        <>
+                          <h2 className="empty-vault-title">没有找到匹配的项目</h2>
+                          <p className="empty-vault-desc">
+                            换个关键词试试，或直接添加新的项目网址。
+                          </p>
+                          <div className="empty-vault-actions">
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => setSearchQuery('')}
+                            >
+                              清除搜索
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-prominent"
+                              onClick={() => openAddSheet(selectedPlatformId ?? undefined)}
+                            >
+                              <Plus size={17} />
+                              <span>添加项目</span>
+                            </button>
+                          </div>
+                        </>
+                      ) : activeView === 'starred' ? (
+                        <>
+                          <h2 className="empty-vault-title">还没有星标常用项目</h2>
+                          <p className="empty-vault-desc">
+                            点亮任意项目卡片右上角的星标，即可在这里快速直达。
+                          </p>
+                          <div className="empty-vault-actions">
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => handleSelectView('all', null)}
+                            >
+                              查看全部项目
+                            </button>
+                          </div>
+                        </>
+                      ) : selectedPlatform ? (
+                        <>
+                          <div
+                            className="empty-platform-emblem"
+                            style={getPlatformVars(selectedPlatform)}
+                          >
+                            <PlatformIcon iconKey={selectedPlatform.iconKey} size={28} />
+                          </div>
+                          <h2 className="empty-vault-title">
+                            {selectedPlatform.name} 暂无项目
+                          </h2>
+                          <p className="empty-vault-desc">{selectedPlatform.description}</p>
+                          <div className="empty-vault-actions">
+                            <button
+                              type="button"
+                              className="btn-prominent"
+                              onClick={() => openAddSheet(selectedPlatform.id)}
+                            >
+                              <Plus size={18} />
+                              <span>添加 {selectedPlatform.name} 项目</span>
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <h2 className="empty-vault-title">开始收录你的个人项目</h2>
+                          <p className="empty-vault-desc">
+                            按平台整理 GitHub、腾讯云与各类云端项目网址，随时一键直达或复制分享。
+                          </p>
+                          <div className="empty-platform-shortcuts">
+                            <button
+                              type="button"
+                              className="empty-platform-btn"
+                              style={getPlatformVars(findPlatform('github', customPlatforms))}
+                              onClick={() => openAddSheet('github')}
+                            >
+                              <span className="empty-shortcut-icon">
+                                <PlatformIcon iconKey="github" size={20} />
+                              </span>
+                              <span>添加 GitHub 项目</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="empty-platform-btn"
+                              style={getPlatformVars(findPlatform('tencent', customPlatforms))}
+                              onClick={() => openAddSheet('tencent')}
+                            >
+                              <span className="empty-shortcut-icon">
+                                <PlatformIcon iconKey="tencent" size={20} />
+                              </span>
+                              <span>添加腾讯云项目</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              onClick={() => openAddSheet()}
+                            >
+                              <Plus size={17} />
+                              <span>其他平台</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </section>
+                  ) : (
+                    <div
+                      className={
+                        effectiveLayout === 'grid'
+                          ? 'projects-grid'
+                          : 'projects-list-stack'
+                      }
+                    >
+                      {visibleProjects.map((project) => {
+                        const platform = findPlatform(project.platformId, customPlatforms);
+                        const card = (
+                          <ProjectCard
+                            project={project}
+                            platform={platform}
+                            layoutMode={effectiveLayout}
+                            isFresh={freshProjectId === project.id}
+                            onVisit={handleVisitProject}
+                            onCopyUrl={handleCopyUrl}
+                            onToggleStar={handleToggleStar}
+                            onEdit={openEditSheet}
+                            onDelete={handleDeleteProject}
+                            onSelectPlatform={(pltId) => {
+                              setActiveView('all');
+                              setSelectedPlatformId(pltId);
+                            }}
+                          />
+                        );
+
+                        if (effectiveLayout === 'list') {
+                          return (
+                            <SwipeableProjectRow
+                              key={project.id}
+                              disabled={!isNarrowViewport}
+                              isOpen={openSwipeId === project.id}
+                              deleteAriaLabel={`删除 ${project.name}`}
+                              onOpenChange={(open) =>
+                                setOpenSwipeId(open ? project.id : null)
+                              }
+                              onDelete={() => handleDeleteProject(project.id)}
+                            >
+                              {card}
+                            </SwipeableProjectRow>
+                          );
+                        }
+
+                        return <div key={project.id}>{card}</div>;
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </main>
+
+        {/* Mobile Floating Liquid Glass Tab Bar + Independent Compose Action */}
+        <MobileTabBar
+          activeView={activeView}
+          starredCount={starredCount}
+          onSelectView={(view) => handleSelectView(view, null)}
+          onAddProject={() => openAddSheet(selectedPlatformId ?? undefined)}
         />
 
-        <CommandPalette
-          open={commandOpen}
-          notes={notes}
-          todos={todos}
-          onClose={() => setCommandOpen(false)}
-          onSelectNote={handleSelectNote}
-          onOpenTodos={() => handleSelectSection('reminders')}
-          onCreateNote={() => handleCreateNote()}
-          onOpenCalendar={() => handleSelectSection('calendar')}
+        {/* Sheets (Strictly one at a time) */}
+        <ProjectFormSheet
+          open={formOpen}
+          editingProject={editingProject}
+          presetPlatformId={presetPlatformId}
+          platforms={allPlatforms}
+          onCreateCustomPlatform={handleCreateCustomPlatform}
+          onSave={handleSaveProject}
+          onDelete={handleDeleteProject}
+          onClose={() => {
+            setFormOpen(false);
+            setEditingProject(null);
+          }}
         />
 
-        <ExportStudioSheet
-          note={exportTargetNote}
-          onClose={() => setExportTargetId(null)}
+        <PlatformManagerSheet
+          open={platformManagerOpen}
+          customPlatforms={customPlatforms}
+          platformCounts={platformCounts}
+          onCreateCustomPlatform={handleCreateCustomPlatform}
+          onDeleteCustomPlatform={handleDeleteCustomPlatform}
+          onClose={() => setPlatformManagerOpen(false)}
         />
 
         <SettingsAboutSheet
           open={settingsOpen}
           settings={settings}
-          noteCount={counts.all}
-          todoCount={todos.length}
-          onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
-          onToggleNotifications={handleToggleNotifications}
+          projectCount={projects.length}
+          platformCount={allPlatforms.length}
+          starredCount={starredCount}
+          onUpdateSettings={handleUpdateSettings}
           onExportBackup={handleExportBackup}
           onCopyBackupJson={handleCopyBackupJson}
           onImportBackup={handleImportBackup}
           onClose={() => setSettingsOpen(false)}
         />
 
-        {/* Ambient Feedback Overlays */}
-        <DueReminderBanner
-          target={resolvedDueReminder}
-          defaultSnoozeMinutes={settings.snoozeMinutes ?? 15}
-          onOpenTarget={(t) => {
-            if (t.kind === 'note') handleSelectNote(t.id);
-            else handleSelectSection('reminders');
-            setDueReminderRef(null);
-          }}
-          onSnoozeTo={handleSnoozeTo}
-          onComplete={handleCompleteReminder}
-          onDismiss={() => setDueReminderRef(null)}
-        />
-
         <UndoToast
           message={toastMessage}
-          canUndo={toastHasUndo && (undoStack.length > 0 || Boolean(discardedDraftRef.current))}
+          canUndo={toastHasUndo}
           onUndo={handleUndo}
           onDismiss={() => setToastMessage(null)}
-        />
-
-        <DestructiveConfirmDialog
-          open={Boolean(confirmState)}
-          title={confirmState?.title ?? ''}
-          description={confirmState?.description ?? ''}
-          confirmLabel={confirmState?.confirmLabel ?? '确认删除'}
-          onConfirm={() => confirmState?.onConfirm()}
-          onCancel={() => setConfirmState(null)}
         />
       </div>
     </MotionConfig>

@@ -1,161 +1,132 @@
-import { APP_VERSION, AppSettings, Note, RepeatCadence, TodoItem } from '../types/memo';
 import {
-  createSeedNotes,
-  createSeedTodos,
-  DEFAULT_SETTINGS,
-  LEGACY_SEED_NOTE_IDS,
-} from '../data/seedData';
+  APP_VERSION,
+  AppSettings,
+  PlatformMeta,
+  ProjectItem,
+  VaultBackupPayload,
+} from '../types/project';
+import { DEFAULT_SETTINGS } from '../data/platforms';
 
 const STORAGE_KEYS = {
-  notes: 'meowmemo_notes_v1',
-  todos: 'meowmemo_todos_v1',
-  settings: 'meowmemo_settings_v1',
-  initialized: 'meowmemo_initialized_v1',
-  emptySlateMigrated: 'meowmemo_empty_slate_v1004',
-  splitTodoMigrated: 'meowmemo_split_todo_v1007',
-  hasCreatedNote: 'meowmemo_has_created_v1',
+  projects: 'meowvault_projects_v1',
+  customPlatforms: 'meowvault_platforms_v1',
+  settings: 'meowvault_settings_v1',
+  legacySettings: 'meowmemo_settings_v1',
 };
 
-export function loadHasCreatedNote(existingNotes: Note[]): boolean {
-  try {
-    if (localStorage.getItem(STORAGE_KEYS.hasCreatedNote) === '1') return true;
-    if (existingNotes.length > 0) {
-      localStorage.setItem(STORAGE_KEYS.hasCreatedNote, '1');
-      return true;
-    }
-    return false;
-  } catch {
-    return existingNotes.length > 0;
-  }
-}
-
-export function markHasCreatedNote(): void {
-  try {
-    localStorage.setItem(STORAGE_KEYS.hasCreatedNote, '1');
-  } catch {
-    // ignore
-  }
-}
-
-export function getNoteDisplayTitle(note: Note): string {
-  if (note.title.trim()) return note.title.trim();
-  const firstLine = note.content
-    .split('\n')
-    .map((l) => l.trim())
-    .find(Boolean);
-  if (firstLine) return firstLine.slice(0, 36);
-  const firstCheck = note.checklist.find((c) => c.text.trim())?.text.trim();
-  if (firstCheck) return firstCheck.slice(0, 36);
-  return '';
-}
-
-export function generateId(prefix = 'id'): string {
+export function generateId(prefix = 'prj'): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}-${crypto.randomUUID().slice(0, 12)}`;
   }
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function loadInitialData(): {
-  notes: Note[];
-  todos: TodoItem[];
+export function normalizeUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^[a-zA-Z][a-zA-Z\d+\-.]*:\/\//.test(trimmed)) {
+    return trimmed;
+  }
+  return `https://${trimmed}`;
+}
+
+export function isValidHttpUrl(raw: string): boolean {
+  const normalized = normalizeUrl(raw);
+  if (!normalized) return false;
+  try {
+    const parsed = new URL(normalized);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      Boolean(parsed.hostname) &&
+      (parsed.hostname.includes('.') || parsed.hostname === 'localhost')
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function formatDisplayUrl(rawUrl: string): { host: string; path: string; full: string } {
+  try {
+    const parsed = new URL(normalizeUrl(rawUrl));
+    const host = parsed.host.replace(/^www\./, '');
+    const rawPath = `${parsed.pathname === '/' ? '' : parsed.pathname}${parsed.search}`;
+    const decodedPath = rawPath ? decodeURIComponent(rawPath) : '';
+    const full = decodedPath ? `${host}${decodedPath}` : host;
+    return { host, path: decodedPath, full };
+  } catch {
+    const cleaned = rawUrl.replace(/^https?:\/\//i, '');
+    return { host: cleaned, path: '', full: cleaned };
+  }
+}
+
+export function loadVaultData(): {
+  projects: ProjectItem[];
+  customPlatforms: PlatformMeta[];
   settings: AppSettings;
 } {
   try {
-    const initialized = localStorage.getItem(STORAGE_KEYS.initialized);
-    if (!initialized) {
-      const notes = createSeedNotes();
-      const todos = createSeedTodos();
-      const settings = { ...DEFAULT_SETTINGS };
-      saveNotes(notes);
-      saveTodos(todos);
-      saveSettings(settings);
-      localStorage.setItem(STORAGE_KEYS.initialized, APP_VERSION);
-      localStorage.setItem(STORAGE_KEYS.emptySlateMigrated, '1');
-      localStorage.setItem(STORAGE_KEYS.splitTodoMigrated, '1');
-      return { notes, todos, settings };
-    }
-
-    const rawNotes = localStorage.getItem(STORAGE_KEYS.notes);
-    const rawTodos = localStorage.getItem(STORAGE_KEYS.todos);
+    const rawProjects = localStorage.getItem(STORAGE_KEYS.projects);
+    const rawPlatforms = localStorage.getItem(STORAGE_KEYS.customPlatforms);
     const rawSettings = localStorage.getItem(STORAGE_KEYS.settings);
 
-    let notes: Note[] = rawNotes ? JSON.parse(rawNotes) : [];
-    let todos: TodoItem[] = rawTodos ? JSON.parse(rawTodos) : [];
-    let settings: AppSettings = rawSettings
-      ? { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) }
-      : { ...DEFAULT_SETTINGS };
-
-    // One-time clean migration (v1.0.0.4): remove old demo seed notes
-    if (!localStorage.getItem(STORAGE_KEYS.emptySlateMigrated)) {
-      notes = notes.filter((n) => !LEGACY_SEED_NOTE_IDS.has(n.id));
-      settings = {
-        ...settings,
-        showCoilBinding: false,
-        defaultPaperPattern: 'plain',
-      };
-      localStorage.setItem(STORAGE_KEYS.emptySlateMigrated, '1');
-    }
-
-    // One-time clean split migration (v1.0.0.7): cleanly separate legacy note checklists into standalone todos[]
-    if (!localStorage.getItem(STORAGE_KEYS.splitTodoMigrated)) {
-      const migratedTodos: TodoItem[] = [];
-      const cleanedNotes: Note[] = [];
-
-      for (const note of notes) {
-        const list = Array.isArray(note.checklist) ? note.checklist : [];
-        if (!note.trashedAt && list.length > 0) {
-          const isPureTodoNote = !note.content?.trim() && (!note.images || note.images.length === 0);
-          list.forEach((chk, idx) => {
-            if (!chk.text?.trim()) return;
-            migratedTodos.push({
-              id: generateId('todo'),
-              text: chk.text.trim(),
-              done: Boolean(chk.done),
-              reminder: idx === 0 && isPureTodoNote ? note.reminder : undefined,
-              createdAt: chk.createdAt || note.createdAt || Date.now(),
-              updatedAt: note.updatedAt || Date.now(),
-            });
-          });
-          if (!isPureTodoNote) {
-            cleanedNotes.push({ ...note, checklist: [] });
+    let settings: AppSettings = { ...DEFAULT_SETTINGS };
+    if (rawSettings) {
+      settings = { ...DEFAULT_SETTINGS, ...JSON.parse(rawSettings) };
+    } else {
+      // Carry over appearance & textScale seamlessly from earlier app installs
+      const legacyRaw = localStorage.getItem(STORAGE_KEYS.legacySettings);
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        if (legacy && typeof legacy === 'object') {
+          if (
+            legacy.appearance === 'system' ||
+            legacy.appearance === 'light' ||
+            legacy.appearance === 'dark'
+          ) {
+            settings.appearance = legacy.appearance;
           }
-        } else {
-          cleanedNotes.push({ ...note, checklist: [] });
+          if (
+            legacy.textScale === 'standard' ||
+            legacy.textScale === 'large' ||
+            legacy.textScale === 'xlarge'
+          ) {
+            settings.textScale = legacy.textScale;
+          }
+          if (typeof legacy.soundEnabled === 'boolean') {
+            settings.soundEnabled = legacy.soundEnabled;
+          }
         }
       }
-
-      if (migratedTodos.length > 0) {
-        todos = [...migratedTodos, ...todos];
-      }
-      notes = cleanedNotes;
-      saveNotes(notes);
-      saveTodos(todos);
-      saveSettings(settings);
-      localStorage.setItem(STORAGE_KEYS.splitTodoMigrated, '1');
     }
 
-    return { notes, todos, settings };
+    const parsedProjects: ProjectItem[] = rawProjects ? JSON.parse(rawProjects) : [];
+    const parsedPlatforms: PlatformMeta[] = rawPlatforms ? JSON.parse(rawPlatforms) : [];
+
+    return {
+      projects: Array.isArray(parsedProjects) ? parsedProjects : [],
+      customPlatforms: Array.isArray(parsedPlatforms) ? parsedPlatforms : [],
+      settings,
+    };
   } catch {
     return {
-      notes: createSeedNotes(),
-      todos: createSeedTodos(),
+      projects: [],
+      customPlatforms: [],
       settings: { ...DEFAULT_SETTINGS },
     };
   }
 }
 
-export function saveNotes(notes: Note[]): void {
+export function saveProjects(projects: ProjectItem[]): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.notes, JSON.stringify(notes));
+    localStorage.setItem(STORAGE_KEYS.projects, JSON.stringify(projects));
   } catch {
-    // Storage quota exceeded - silently handled
+    // Storage quota exceeded - ignore safely
   }
 }
 
-export function saveTodos(todos: TodoItem[]): void {
+export function saveCustomPlatforms(platforms: PlatformMeta[]): void {
   try {
-    localStorage.setItem(STORAGE_KEYS.todos, JSON.stringify(todos));
+    localStorage.setItem(STORAGE_KEYS.customPlatforms, JSON.stringify(platforms));
   } catch {
     // ignore
   }
@@ -169,36 +140,103 @@ export function saveSettings(settings: AppSettings): void {
   }
 }
 
-export async function hashPasscode(pin: string): Promise<string> {
-  const data = new TextEncoder().encode(`meowmemo-salt-v1:${pin}`);
-  if (typeof crypto !== 'undefined' && crypto.subtle) {
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-  }
-  // Fallback simple hash for non-secure contexts
-  let hash = 5381;
-  for (let i = 0; i < data.length; i++) {
-    hash = (hash * 33) ^ data[i];
-  }
-  return (hash >>> 0).toString(16);
+export function buildBackupPayload(
+  projects: ProjectItem[],
+  customPlatforms: PlatformMeta[]
+): VaultBackupPayload {
+  return {
+    app: 'MeowMemoProjectHub',
+    version: APP_VERSION,
+    exportedAt: new Date().toISOString(),
+    projects,
+    customPlatforms,
+  };
 }
 
-export function computeNextReminderTime(currentDueAt: number, repeat: RepeatCadence): number | null {
-  if (repeat === 'none') return null;
-  const date = new Date(currentDueAt);
-  const now = Date.now();
-  do {
-    if (repeat === 'daily') {
-      date.setDate(date.getDate() + 1);
-    } else if (repeat === 'weekly') {
-      date.setDate(date.getDate() + 7);
-    } else if (repeat === 'monthly') {
-      date.setMonth(date.getMonth() + 1);
+export function parseBackupPayload(jsonText: string): {
+  ok: boolean;
+  projects?: ProjectItem[];
+  customPlatforms?: PlatformMeta[];
+  error?: string;
+} {
+  try {
+    const parsed = JSON.parse(jsonText);
+    if (!parsed || typeof parsed !== 'object') {
+      return { ok: false, error: '备份内容不是有效的 JSON 对象' };
     }
-  } while (date.getTime() <= now);
-  return date.getTime();
+    const rawProjects = Array.isArray(parsed.projects) ? parsed.projects : null;
+    if (!rawProjects) {
+      return { ok: false, error: '未找到项目列表（projects 字段）' };
+    }
+
+    const now = Date.now();
+    const sanitizedProjects: ProjectItem[] = rawProjects
+      .filter(
+        (item: unknown): item is Record<string, unknown> =>
+          Boolean(item && typeof item === 'object' && typeof (item as Record<string, unknown>).url === 'string')
+      )
+      .map((item: Record<string, unknown>) => ({
+        id: typeof item.id === 'string' && item.id.trim() ? item.id : generateId('prj'),
+        name:
+          typeof item.name === 'string' && item.name.trim()
+            ? item.name.trim()
+            : formatDisplayUrl(String(item.url)).host,
+        platformId:
+          typeof item.platformId === 'string' && item.platformId.trim()
+            ? item.platformId
+            : 'other',
+        url: normalizeUrl(String(item.url)),
+        secondaryLink:
+          item.secondaryLink &&
+          typeof item.secondaryLink === 'object' &&
+          typeof (item.secondaryLink as Record<string, unknown>).url === 'string' &&
+          String((item.secondaryLink as Record<string, unknown>).url).trim()
+            ? {
+                label:
+                  typeof (item.secondaryLink as Record<string, unknown>).label === 'string' &&
+                  String((item.secondaryLink as Record<string, unknown>).label).trim()
+                    ? String((item.secondaryLink as Record<string, unknown>).label).trim()
+                    : '附属链接',
+                url: normalizeUrl(String((item.secondaryLink as Record<string, unknown>).url)),
+              }
+            : undefined,
+        description: typeof item.description === 'string' ? item.description.trim() : '',
+        tags: Array.isArray(item.tags)
+          ? item.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 8)
+          : [],
+        starred: Boolean(item.starred),
+        visitCount: typeof item.visitCount === 'number' ? item.visitCount : 0,
+        lastVisitedAt: typeof item.lastVisitedAt === 'number' ? item.lastVisitedAt : undefined,
+        createdAt: typeof item.createdAt === 'number' ? item.createdAt : now,
+        updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : now,
+      }));
+
+    const rawPlatforms = Array.isArray(parsed.customPlatforms) ? parsed.customPlatforms : [];
+    const sanitizedPlatforms: PlatformMeta[] = rawPlatforms
+      .filter(
+        (p: unknown): p is Record<string, unknown> =>
+          Boolean(p && typeof p === 'object' && typeof (p as Record<string, unknown>).name === 'string')
+      )
+      .map((p: Record<string, unknown>) => ({
+        id: typeof p.id === 'string' && p.id.trim() ? p.id : generateId('plt'),
+        name: String(p.name).trim(),
+        description: typeof p.description === 'string' ? p.description : '自定义项目平台',
+        iconKey: (typeof p.iconKey === 'string' ? p.iconKey : 'globe') as PlatformMeta['iconKey'],
+        accentLight: typeof p.accentLight === 'string' ? p.accentLight : '#005FD9',
+        accentDark: typeof p.accentDark === 'string' ? p.accentDark : '#5DA3FF',
+        isCustom: true,
+        urlPlaceholder:
+          typeof p.urlPlaceholder === 'string' ? p.urlPlaceholder : 'https://example.com',
+      }));
+
+    return {
+      ok: true,
+      projects: sanitizedProjects,
+      customPlatforms: sanitizedPlatforms,
+    };
+  } catch {
+    return { ok: false, error: 'JSON 解析失败，请确认粘贴或选择了完整备份文件' };
+  }
 }
 
 export function formatRelativeDate(timestamp: number): string {
@@ -237,44 +275,41 @@ export function formatRelativeDate(timestamp: number): string {
   return `${date.getFullYear()}/${month}/${day}`;
 }
 
-export function formatReminderTime(dueAt: number): { text: string; overdue: boolean; soon: boolean } {
-  const now = Date.now();
-  const diff = dueAt - now;
-  const date = new Date(dueAt);
-  const nowDate = new Date(now);
-  const hh = String(date.getHours()).padStart(2, '0');
-  const mm = String(date.getMinutes()).padStart(2, '0');
-
-  const overdue = diff < -30000;
-  const soon = diff >= -30000 && diff <= 3600000;
-
-  const isToday =
-    date.getFullYear() === nowDate.getFullYear() &&
-    date.getMonth() === nowDate.getMonth() &&
-    date.getDate() === nowDate.getDate();
-
-  const tomorrow = new Date(nowDate);
-  tomorrow.setDate(nowDate.getDate() + 1);
-  const isTomorrow =
-    date.getFullYear() === tomorrow.getFullYear() &&
-    date.getMonth() === tomorrow.getMonth() &&
-    date.getDate() === tomorrow.getDate();
-
-  if (isToday) return { text: `今天 ${hh}:${mm}`, overdue, soon };
-  if (isTomorrow) return { text: `明天 ${hh}:${mm}`, overdue, soon };
-
-  return {
-    text: `${date.getMonth() + 1}月${date.getDate()}日 ${hh}:${mm}`,
-    overdue,
-    soon,
-  };
+export function downloadTextFile(
+  filename: string,
+  content: string,
+  mime = 'application/json;charset=utf-8'
+): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
-export function formatDateKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 let sharedAudioCtx: AudioContext | null = null;
@@ -291,8 +326,7 @@ function getAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
-export function playSoftBellChime(kind: 'bell' | 'check' | 'fold' = 'bell'): void {
-  // Schedule outside the synchronous click handler so UI updates paint with 0ms delay
+export function playSoftFeedbackTone(kind: 'save' | 'star' | 'copy' = 'save'): void {
   requestAnimationFrame(() => {
     try {
       const ctx = getAudioContext();
@@ -301,92 +335,42 @@ export function playSoftBellChime(kind: 'bell' | 'check' | 'fold' = 'bell'): voi
         ctx.resume().catch(() => {});
       }
       const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
-      if (kind === 'check') {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, now);
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
-        gain.gain.setValueAtTime(0.06, now);
+      if (kind === 'star') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523.25, now);
+        osc.frequency.exponentialRampToValueAtTime(783.99, now + 0.08);
+        gain.gain.setValueAtTime(0.05, now);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now);
         osc.stop(now + 0.16);
-      } else if (kind === 'fold') {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(420, now);
-        osc.frequency.exponentialRampToValueAtTime(520, now + 0.09);
+      } else if (kind === 'copy') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(659.25, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.06);
         gain.gain.setValueAtTime(0.045, now);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.14);
+        osc.stop(now + 0.12);
       } else {
-        const freqs = [1046.5, 1567.98];
-        freqs.forEach((f, idx) => {
-          const osc = ctx.createOscillator();
-          const gain = ctx.createGain();
-          osc.type = 'sine';
-          const start = now + idx * 0.14;
-          osc.frequency.setValueAtTime(f, start);
-          gain.gain.setValueAtTime(0.0001, start);
-          gain.gain.linearRampToValueAtTime(0.08, start + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.72);
-          osc.connect(gain);
-          gain.connect(ctx.destination);
-          osc.start(start);
-          osc.stop(start + 0.75);
-        });
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.15);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.16);
       }
     } catch {
-      // Ignore autoplay or WebAudio restrictions cleanly
+      // ignore WebAudio restrictions
     }
   });
-}
-
-export function noteToMarkdown(note: Note, notebookName?: string): string {
-  const lines: string[] = [];
-  lines.push(`# ${note.title || '无标题备忘'}`);
-  lines.push('');
-  const metaParts: string[] = [];
-  metaParts.push(`日期：${new Date(note.createdAt).toLocaleString('zh-CN')}`);
-  if (notebookName) metaParts.push(`手帐本：${notebookName}`);
-  if (note.tags.length > 0) metaParts.push(`标签：${note.tags.map((t) => `#${t}`).join(' ')}`);
-  lines.push(`> ${metaParts.join(' · ')}`);
-  lines.push('');
-
-  if (note.content.trim()) {
-    lines.push(note.content.trim());
-    lines.push('');
-  }
-
-  if (note.checklist.length > 0) {
-    lines.push('## 待办清单');
-    lines.push('');
-    for (const item of note.checklist) {
-      lines.push(`- [${item.done ? 'x' : ' '}] ${item.text}`);
-    }
-    lines.push('');
-  }
-
-  lines.push('---');
-  lines.push(`*导出自 喵喵备忘 MeowMemo v${APP_VERSION}*`);
-  return lines.join('\n');
-}
-
-export function downloadTextFile(filename: string, content: string, mime = 'text/plain;charset=utf-8'): void {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }

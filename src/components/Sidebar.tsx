@@ -1,27 +1,33 @@
 import React from 'react';
 import {
-  CalendarHeart,
-  CheckCircle2,
+  FolderKanban,
   HardDrive,
-  Layers,
+  LayoutGrid,
   Plus,
   Settings2,
-  Trash2,
+  SlidersHorizontal,
+  Star,
   X,
 } from 'lucide-react';
-import { APP_NAME_EN, APP_NAME_ZH, APP_VERSION, NavSection } from '../types/memo';
+import {
+  APP_NAME_EN,
+  APP_NAME_ZH,
+  APP_VERSION,
+  NavView,
+  PlatformMeta,
+} from '../types/project';
+import { getPlatformVars, PlatformIcon } from './icons/PlatformIcons';
 
 interface SidebarProps {
-  activeSection: NavSection;
-  counts: {
-    all: number;
-    folded: number;
-    todoCount: number;
-    hasDueReminders: boolean;
-    trash: number;
-  };
-  onSelectSection: (section: NavSection) => void;
-  onCreateNote: () => void;
+  activeView: NavView;
+  selectedPlatformId: string | null;
+  platforms: PlatformMeta[];
+  platformCounts: Record<string, number>;
+  totalCount: number;
+  starredCount: number;
+  onSelectView: (view: NavView, platformId?: string | null) => void;
+  onAddProject: (presetPlatformId?: string) => void;
+  onOpenPlatformManager: () => void;
   onOpenSettings: () => void;
   isDrawer?: boolean;
   onCloseDrawer?: () => void;
@@ -29,77 +35,75 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = React.memo(
   ({
-    activeSection,
-    counts,
-    onSelectSection,
-    onCreateNote,
+    activeView,
+    selectedPlatformId,
+    platforms,
+    platformCounts,
+    totalCount,
+    starredCount,
+    onSelectView,
+    onAddProject,
+    onOpenPlatformManager,
     onOpenSettings,
     isDrawer = false,
     onCloseDrawer,
   }) => {
-    const navClick = (section: NavSection) => {
-      onSelectSection(section);
+    const closeIfDrawer = () => {
       if (isDrawer && onCloseDrawer) onCloseDrawer();
     };
 
-    const coreItems: {
-      id: NavSection;
+    // Always show featured platforms (GitHub, 腾讯云) + any custom platform or platform with projects
+    const sidebarPlatforms = platforms.filter(
+      (p) => p.featured || p.isCustom || (platformCounts[p.id] ?? 0) > 0
+    );
+
+    const coreNav: {
+      id: NavView;
       label: string;
       count?: number;
-      isAlert?: boolean;
       icon: React.ReactNode;
     }[] = [
       {
         id: 'all',
-        label: '全部备忘',
-        count: counts.all,
-        icon: <Layers size={19} strokeWidth={1.85} aria-hidden="true" />,
+        label: '全部项目',
+        count: totalCount,
+        icon: <FolderKanban size={19} strokeWidth={1.85} aria-hidden="true" />,
       },
       {
-        id: 'reminders',
-        label: '待办',
-        count: counts.todoCount > 0 ? counts.todoCount : undefined,
-        isAlert: counts.hasDueReminders,
-        icon: <CheckCircle2 size={19} strokeWidth={1.85} aria-hidden="true" />,
+        id: 'starred',
+        label: '星标常用',
+        count: starredCount > 0 ? starredCount : undefined,
+        icon: <Star size={19} strokeWidth={1.85} aria-hidden="true" />,
       },
       {
-        id: 'folded',
-        label: '置顶收藏',
-        count: counts.folded > 0 ? counts.folded : undefined,
-        icon: (
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path
-              d="M5 4.8C5 3.8 5.8 3 6.8 3H14.5L19 7.5V19.2C19 20.2 18.2 21 17.2 21H6.8C5.8 21 5 20.2 5 19.2V4.8Z"
-              stroke="currentColor"
-              strokeWidth="1.85"
-              strokeLinejoin="round"
-            />
-            <path d="M14 3V8H19" stroke="currentColor" strokeWidth="1.85" strokeLinejoin="round" />
-          </svg>
-        ),
-      },
-      {
-        id: 'calendar',
-        label: '手帐日历',
-        icon: <CalendarHeart size={19} strokeWidth={1.85} aria-hidden="true" />,
+        id: 'platforms',
+        label: '全部平台',
+        count: platforms.length,
+        icon: <LayoutGrid size={19} strokeWidth={1.85} aria-hidden="true" />,
       },
     ];
 
     return (
       <aside
         className={`sidebar-pane ${isDrawer ? 'is-drawer' : 'is-desktop'}`}
-        aria-label="主导航侧边栏"
+        aria-label="项目库侧边栏"
       >
         <div className="sidebar-surface liquid-glass">
-          {/* Clean Brand Header */}
           <div className="sidebar-header">
             <button
               type="button"
               className="sidebar-brand-btn"
-              onClick={onOpenSettings}
-              title="关于喵喵备忘与偏好设置"
+              onClick={() => {
+                onOpenSettings();
+                closeIfDrawer();
+              }}
+              title="关于与偏好设置"
             >
-              <img src="./assets/icon-192.png" alt="喵喵备忘图标" className="brand-icon-img" />
+              <img
+                src="./assets/icon-192.png"
+                alt="MeowMemo 个人项目库图标"
+                className="brand-icon-img"
+              />
               <span style={{ minWidth: 0 }}>
                 <span className="brand-title-zh">{APP_NAME_ZH}</span>
                 <span className="brand-subtitle">
@@ -123,35 +127,35 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 type="button"
                 className="glass-btn"
                 onClick={onOpenSettings}
-                aria-label="偏好设置与关于"
-                title="偏好设置与关于"
+                aria-label="备份与偏好设置"
+                title="备份与偏好设置"
               >
                 <Settings2 size={19} strokeWidth={1.85} />
               </button>
             )}
           </div>
 
-          {/* Single Clear Prominent Primary Action */}
           <div className="sidebar-primary-action">
             <button
               type="button"
               className="btn-prominent"
               style={{ width: '100%' }}
               onClick={() => {
-                onCreateNote();
-                if (isDrawer && onCloseDrawer) onCloseDrawer();
+                onAddProject(selectedPlatformId ?? undefined);
+                closeIfDrawer();
               }}
             >
               <Plus size={19} strokeWidth={2.3} />
-              <span>新建备忘</span>
+              <span>添加项目</span>
             </button>
           </div>
 
           <nav className="sidebar-scroll" aria-label="主导航">
-            {/* 4 Crystal-Clear Core Views (Zero category clutter) */}
             <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {coreItems.map((item) => {
-                const isActive = activeSection === item.id;
+              {coreNav.map((item) => {
+                const isActive =
+                  activeView === item.id &&
+                  (item.id !== 'all' || selectedPlatformId === null);
                 return (
                   <button
                     key={item.id}
@@ -159,24 +163,67 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                     role="listitem"
                     className={`sidebar-nav-item ${isActive ? 'is-active' : ''}`}
                     aria-current={isActive ? 'page' : undefined}
-                    onClick={() => navClick(item.id)}
+                    onClick={() => {
+                      onSelectView(item.id, null);
+                      closeIfDrawer();
+                    }}
                   >
                     {isActive && <span className="sidebar-active-pill" aria-hidden="true" />}
                     <span style={{ display: 'inline-flex', color: 'inherit' }}>{item.icon}</span>
                     <span>{item.label}</span>
                     {item.count !== undefined && (
-                      <span
-                        className={`sidebar-count tabular-nums ${item.isAlert ? 'is-alert' : ''}`}
-                      >
-                        {item.count}
-                      </span>
+                      <span className="sidebar-count tabular-nums">{item.count}</span>
                     )}
                   </button>
                 );
               })}
             </div>
 
-            {/* Quiet Backup & Trash Shortcuts */}
+            {/* Platform Section */}
+            <div className="sidebar-section-label">
+              <span>部署平台</span>
+              <button
+                type="button"
+                className="sidebar-inline-link"
+                onClick={() => {
+                  onOpenPlatformManager();
+                  closeIfDrawer();
+                }}
+              >
+                <SlidersHorizontal size={13} aria-hidden="true" />
+                <span>管理</span>
+              </button>
+            </div>
+
+            <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {sidebarPlatforms.map((platform) => {
+                const isActive =
+                  activeView === 'all' && selectedPlatformId === platform.id;
+                const count = platformCounts[platform.id] ?? 0;
+                return (
+                  <button
+                    key={platform.id}
+                    type="button"
+                    role="listitem"
+                    className={`sidebar-nav-item ${isActive ? 'is-active' : ''}`}
+                    style={getPlatformVars(platform)}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => {
+                      onSelectView('all', platform.id);
+                      closeIfDrawer();
+                    }}
+                  >
+                    {isActive && <span className="sidebar-active-pill" aria-hidden="true" />}
+                    <span className="sidebar-platform-dot">
+                      <PlatformIcon iconKey={platform.iconKey} size={17} />
+                    </span>
+                    <span className="sidebar-platform-name">{platform.name}</span>
+                    <span className="sidebar-count tabular-nums">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             <div
               style={{
                 marginTop: 18,
@@ -192,26 +239,11 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 className="sidebar-nav-item"
                 onClick={() => {
                   onOpenSettings();
-                  if (isDrawer && onCloseDrawer) onCloseDrawer();
+                  closeIfDrawer();
                 }}
               >
                 <HardDrive size={18} strokeWidth={1.85} aria-hidden="true" />
                 <span>备份与离线</span>
-              </button>
-              <button
-                type="button"
-                className={`sidebar-nav-item ${activeSection === 'trash' ? 'is-active' : ''}`}
-                aria-current={activeSection === 'trash' ? 'page' : undefined}
-                onClick={() => navClick('trash')}
-              >
-                {activeSection === 'trash' && (
-                  <span className="sidebar-active-pill" aria-hidden="true" />
-                )}
-                <Trash2 size={18} strokeWidth={1.85} aria-hidden="true" />
-                <span>废纸篓</span>
-                {counts.trash > 0 && (
-                  <span className="sidebar-count tabular-nums">{counts.trash}</span>
-                )}
               </button>
             </div>
           </nav>

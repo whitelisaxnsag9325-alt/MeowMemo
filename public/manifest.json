@@ -1,15 +1,15 @@
 {
   "id": "./",
-  "name": "MeowMemo",
+  "name": "MeowMemo · 个人项目库",
   "short_name": "MeowMemo",
-  "description": "MeowMemo — 喵喵备忘 Notepad & Reminder，支持离线缓存与本地隐私备份",
-  "version": "1.0.0.8",
+  "description": "MeowMemo 个人项目库 — 按 GitHub、腾讯云等平台集中管理自己的项目网址，支持离线缓存与 JSON 备份",
+  "version": "1.0.0.9",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
-  "background_color": "#FAF3EC",
-  "theme_color": "#FAF3EC",
+  "background_color": "#F2F4F8",
+  "theme_color": "#F2F4F8",
   "icons": [
     {
       "src": "./assets/icon-192.png",

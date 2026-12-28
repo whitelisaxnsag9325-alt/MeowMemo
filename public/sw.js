@@ -1,5 +1,5 @@
-/* MeowMemo Offline Service Worker — v1.0.0.8 */
-const CACHE_NAME = 'meowmemo-offline-v1.0.0.8';
+/* MeowMemo Personal Project Hub Offline Service Worker — v1.0.0.9 */
+const CACHE_NAME = 'meowmemo-offline-v1.0.0.9';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,6 @@ const CORE_ASSETS = [
   './favicon.png',
   './assets/icon-192.png',
   './assets/meowmemo-icon.png',
-  './assets/muse-cat.jpg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -55,7 +54,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Always bypass SW cache for version-check manifest requests (?t=...) or network-first manifest
   if (url.pathname.endsWith('/manifest.json')) {
     event.respondWith(
       fetch(new Request(req.url, { cache: 'no-store' }))
@@ -71,7 +69,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: network-first bypassing HTTP max-age cache so iOS Home-Screen PWA auto-updates
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(new Request(req.url, { cache: 'no-cache' }))
@@ -87,7 +84,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Static JS/CSS/images: cache-first (Vite bundles are content-hashed) with background refresh
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchAndCache = fetch(req)

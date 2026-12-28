@@ -4,17 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#FAF3EC" id="meta-theme-color" />
+    <meta name="theme-color" content="#F2F4F8" id="meta-theme-color" />
     <meta name="application-name" content="MeowMemo" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="MeowMemo" />
-    <meta name="description" content="MeowMemo v1.0.0.8 — 喵喵备忘，融合手帐纸感与 Apple HIG 交互的离线记事与提醒空间" />
+    <meta name="description" content="MeowMemo v1.0.0.9 — 个人项目库，按 GitHub、腾讯云等平台集中管理个人项目网址与离线备份" />
     <script>
       (function () {
         try {
-          var raw = localStorage.getItem('meowmemo_settings_v1');
+          var raw =
+            localStorage.getItem('meowvault_settings_v1') ||
+            localStorage.getItem('meowmemo_settings_v1');
           var appearance = 'system';
           if (raw) {
             var parsed = JSON.parse(raw);
@@ -27,7 +29,7 @@
             (appearance === 'system' &&
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
-          var color = isDark ? '#191412' : '#FAF3EC';
+          var color = isDark ? '#0E1117' : '#F2F4F8';
           var scheme = isDark ? 'dark' : 'light';
           var root = document.documentElement;
           if (appearance !== 'system') root.setAttribute('data-theme', appearance);
@@ -43,7 +45,7 @@
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" href="./assets/icon-192.png" />
     <link rel="manifest" href="./manifest.json" />
-    <title>MeowMemo</title>
+    <title>MeowMemo · 个人项目库</title>
   </head>
   <body>
     <div id="root"></div>

@@ -1,16 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 
-/* ==========================================================================
-   Native-Grade iOS Spring Swipe-to-Delete (Zero React re-renders during drag)
-   - Direct DOM transform/width/scale updates at native 60-120fps
-   - Native touchstart/touchmove({ passive: false }) after 6px horizontal lock
-     so iOS Safari / WeChat never cancels mid-swipe AND vertical scroll stays native
-   - Zero-jump lock origin (starts seamlessly from 0.0px after directional lock)
-   - True damped harmonic spring physics seeded with live release velocity
-   - Elastic iOS rounded red pill reveal + full-swipe rubber-band & haptic cue
-   ========================================================================== */
-
 export const SWIPE_PHYSICS = {
   lockPx: 6,
   horizontalRatio: 1.15,
@@ -18,29 +8,27 @@ export const SWIPE_PHYSICS = {
   pillGap: 8,
   snapOpenPx: 36,
   flickVelocityPxMs: 0.28,
-  fullSwipeRatio: 0.54,
-  fullSwipeMinPx: 168,
+  fullSwipeRatio: 0.56,
+  fullSwipeMinPx: 172,
   springStiffness: 380,
   springDamping: 34,
 } as const;
 
-interface SwipeableNoteRowProps {
+interface SwipeableProjectRowProps {
   disabled?: boolean;
   isOpen: boolean;
   deleteAriaLabel?: string;
   onOpenChange: (open: boolean) => void;
   onDelete: () => void;
-  onTap: () => void;
   children: React.ReactNode;
 }
 
-export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
+export const SwipeableProjectRow: React.FC<SwipeableProjectRowProps> = ({
   disabled = false,
   isOpen,
-  deleteAriaLabel = '删除此项',
+  deleteAriaLabel = '删除此项目',
   onOpenChange,
   onDelete,
-  onTap,
   children,
 }) => {
   const shellRef = useRef<HTMLDivElement>(null);
@@ -52,10 +40,9 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
 
   const [actionInteractive, setActionInteractive] = useState(isOpen);
 
-  // Mutable physics state (zero React setState on drag frames!)
   const phys = useRef({
     x: isOpen ? -SWIPE_PHYSICS.revealWidth : 0,
-    vx: 0, // px / sec for spring integrator
+    vx: 0,
     rafId: 0,
     dragging: false,
     committing: false,
@@ -98,8 +85,7 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
       const rowW = shellRef.current?.offsetWidth ?? 360;
       const leftInset = Math.max(0, rowW - pillW);
 
-      // Pure GPU clip-path + translate3d — ZERO layout width reflow on every 120fps frame!
-      pill.style.clipPath = `inset(0 0 0 ${leftInset.toFixed(1)}px round 16px)`;
+      pill.style.clipPath = `inset(0 0 0 ${leftInset.toFixed(1)}px round 18px)`;
       pill.style.opacity = exposed > 2 ? `${Math.min(1, progress * 1.45).toFixed(3)}` : '0';
       pill.classList.toggle('is-armed', armed);
 
@@ -144,8 +130,7 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
 
         const force = -SWIPE_PHYSICS.springStiffness * (x - targetX);
         const damper = -SWIPE_PHYSICS.springDamping * v;
-        const acc = force + damper;
-        v += acc * dt;
+        v += (force + damper) * dt;
         x += v * dt;
 
         phys.current.x = x;
@@ -179,7 +164,6 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
       const shell = shellRef.current;
       const width = shell?.offsetWidth ?? 360;
 
-      // Glide card smoothly out, then collapse height cleanly
       animateSpringTo(-width - 20, Math.min(-750, initialVxPxPerSec), () => {
         if (shell) {
           shell.style.height = `${shell.offsetHeight}px`;
@@ -197,21 +181,19 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
     [animateSpringTo]
   );
 
-  // Sync external controlled open/closed state (ensures only 1 row stays open)
   useEffect(() => {
     if (phys.current.dragging || phys.current.committing) return;
-    const target = isOpen ? -SWIPE_PHYSICS.revealWidth : 0;
-    setActionInteractive(isOpen);
+    const target = isOpen && !disabled ? -SWIPE_PHYSICS.revealWidth : 0;
+    setActionInteractive(isOpen && !disabled);
     if (Math.abs(phys.current.x - target) > 0.5) {
       animateSpringTo(target, 0);
     } else {
       applyVisuals(target, false);
     }
-  }, [isOpen, animateSpringTo, applyVisuals]);
+  }, [isOpen, disabled, animateSpringTo, applyVisuals]);
 
   useEffect(() => stopSpring, [stopSpring]);
 
-  // Native Touch + Mouse Gesture Engine (0ms delay, passive:false only after horizontal lock)
   useEffect(() => {
     const fg = fgRef.current;
     if (!fg) return;
@@ -227,22 +209,16 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
     let fullThreshold: number = SWIPE_PHYSICS.fullSwipeMinPx;
 
     const mapRubberOffset = (rawOffset: number): number => {
-      if (rawOffset >= 0) {
-        // Gentle rightward micro-resistance when closing past 0
-        return 0;
-      }
-      if (rawOffset >= -SWIPE_PHYSICS.revealWidth) {
-        return rawOffset;
-      }
+      if (rawOffset >= 0) return 0;
+      if (rawOffset >= -SWIPE_PHYSICS.revealWidth) return rawOffset;
       const extra = -(rawOffset + SWIPE_PHYSICS.revealWidth);
-      // Smooth elastic tension beyond reveal width
       const resistance = extra <= 110 ? extra * 0.82 : 110 * 0.82 + (extra - 110) * 0.45;
       return -(SWIPE_PHYSICS.revealWidth + resistance);
     };
 
     const startGesture = (clientX: number, clientY: number, target: EventTarget | null) => {
       if (phys.current.disabled || phys.current.committing) return false;
-      if (target instanceof HTMLElement && target.closest('button')) return false;
+      if (target instanceof HTMLElement && target.closest('button, a')) return false;
 
       stopSpring();
       active = true;
@@ -277,7 +253,6 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
           return;
         }
         if (absX >= SWIPE_PHYSICS.lockPx && absX > absY * SWIPE_PHYSICS.horizontalRatio) {
-          // Ignore rightward drag from closed state (preserves iOS edge-swipe back)
           if (phys.current.x >= -1 && dx > 0) {
             mode = 'vertical';
             active = false;
@@ -287,7 +262,6 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
           phys.current.dragging = true;
           phys.current.didDrag = true;
           window.getSelection?.()?.removeAllRanges();
-          // Zero-jump lock origin: motion begins smoothly from current x without jumping 6px!
           originX = clientX - phys.current.x;
           lastX = clientX;
           lastTs = performance.now();
@@ -334,13 +308,11 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
       if (!wasHorizontal) return;
       phys.current.dragging = false;
 
-      // Decay velocity if finger paused > 75ms before releasing (matches UIKit)
       const pauseMs = performance.now() - lastTs;
       const releaseVxPxMs = pauseMs > 75 ? 0 : smoothVxPxMs;
       const releaseVxPxSec = Math.max(-2400, Math.min(2400, releaseVxPxMs * 1000));
       const dist = -phys.current.x;
 
-      // Full-swipe commit
       if (dist >= fullThreshold || (dist >= fullThreshold * 0.78 && releaseVxPxMs <= -0.85)) {
         commitDelete(releaseVxPxSec);
         return;
@@ -348,7 +320,6 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
 
       phys.current.armed = false;
 
-      // Snap open or closed using position + live flick momentum
       const shouldOpen =
         releaseVxPxMs <= -SWIPE_PHYSICS.flickVelocityPxMs ||
         (releaseVxPxMs < SWIPE_PHYSICS.flickVelocityPxMs && dist >= SWIPE_PHYSICS.snapOpenPx);
@@ -364,7 +335,6 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
       }
     };
 
-    // Native Touch Listeners (silky smooth on iOS Safari, WeChat & Android Chrome)
     const onTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
       const t = e.touches[0];
@@ -381,69 +351,45 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
 
     const onTouchEnd = () => endGesture();
 
-    // Desktop Mouse Drag Support
-    const onMouseMove = (e: MouseEvent) => moveGesture(e.clientX, e.clientY);
-    const onMouseUp = () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
-      endGesture();
-    };
-    const onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
-      if (startGesture(e.clientX, e.clientY, e.target)) {
-        window.addEventListener('mousemove', onMouseMove);
-        window.addEventListener('mouseup', onMouseUp);
-      }
-    };
-
     fg.addEventListener('touchstart', onTouchStart, { passive: true });
     fg.addEventListener('touchmove', onTouchMove, { passive: false });
     fg.addEventListener('touchend', onTouchEnd, { passive: true });
     fg.addEventListener('touchcancel', onTouchEnd, { passive: true });
-    fg.addEventListener('mousedown', onMouseDown);
 
     return () => {
       fg.removeEventListener('touchstart', onTouchStart);
       fg.removeEventListener('touchmove', onTouchMove);
       fg.removeEventListener('touchend', onTouchEnd);
       fg.removeEventListener('touchcancel', onTouchEnd);
-      fg.removeEventListener('mousedown', onMouseDown);
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
     };
   }, [animateSpringTo, applyVisuals, commitDelete, stopSpring]);
 
-  const handleForegroundClick = (e: React.MouseEvent) => {
+  const handleForegroundClickCapture = (e: React.MouseEvent) => {
     if (phys.current.didDrag) {
       phys.current.didDrag = false;
       e.stopPropagation();
+      e.preventDefault();
       return;
     }
     if (phys.current.isOpen || phys.current.x < -8) {
       e.stopPropagation();
+      e.preventDefault();
       setActionInteractive(false);
       onOpenChange(false);
       animateSpringTo(0, 0);
-      return;
     }
-    onTap();
   };
 
   return (
-    <div
-      ref={shellRef}
-      className="swipe-row-shell"
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {/* Elastic iOS Rounded Trailing Red Delete Pill (100% GPU clip-path, 0 layout reflow) */}
+    <div ref={shellRef} className="swipe-row-shell" onContextMenu={(e) => e.preventDefault()}>
       {!disabled && (
         <div
           ref={pillRef}
           className="swipe-row-action-well"
           style={{
             clipPath: isOpen
-              ? `inset(0 0 0 calc(100% - ${SWIPE_PHYSICS.revealWidth - SWIPE_PHYSICS.pillGap}px) round 16px)`
-              : 'inset(0 0 0 100% round 16px)',
+              ? `inset(0 0 0 calc(100% - ${SWIPE_PHYSICS.revealWidth - SWIPE_PHYSICS.pillGap}px) round 18px)`
+              : 'inset(0 0 0 100% round 18px)',
             opacity: isOpen ? 1 : 0,
             pointerEvents: actionInteractive ? 'auto' : 'none',
           }}
@@ -469,11 +415,10 @@ export const SwipeableNoteRow: React.FC<SwipeableNoteRowProps> = ({
         </div>
       )}
 
-      {/* GPU-Accelerated Foreground Card Layer */}
       <div
         ref={fgRef}
         className="swipe-row-foreground"
-        onClick={handleForegroundClick}
+        onClickCapture={handleForegroundClickCapture}
       >
         {children}
       </div>

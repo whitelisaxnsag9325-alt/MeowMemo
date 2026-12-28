@@ -2,16 +2,13 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles/tokens.css';
 import './styles/liquid-glass.css';
-import './styles/paper.css';
 import './styles/app.css';
 import App from './App';
-import { APP_VERSION } from './types/memo';
+import { APP_VERSION } from './types/project';
 
 if (typeof document !== 'undefined') {
-  // Prevent iOS Safari pinch/gesture zoom without interfering with taps or scrolling
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
 
-  // Prevent accidental long-press text selection & iOS copy callout outside editable fields
   const isEditableTarget = (target: EventTarget | null): boolean => {
     const el =
       target instanceof Element
@@ -38,8 +35,6 @@ if (typeof document !== 'undefined') {
     }
   });
 
-  // Distinguish keyboard vs pointer/touch modality so keyboard Tab gets crisp focus rings
-  // while mouse/touch taps NEVER leave sticky pink focus borders on cards or buttons
   const setKeyboardMode = (e: KeyboardEvent) => {
     if (
       e.key === 'Tab' ||
@@ -59,7 +54,6 @@ if (typeof document !== 'undefined') {
   window.addEventListener('touchstart', clearKeyboardMode, { passive: true });
 }
 
-// Register offline-first PWA Service Worker with automatic iOS Home-Screen update sync
 if (typeof window !== 'undefined' && import.meta.env.PROD) {
   let reloading = false;
   let lastCheckAt = 0;
@@ -102,10 +96,9 @@ if (typeof window !== 'undefined' && import.meta.env.PROD) {
         }
       }
     } catch {
-      // ignore SW update check error when offline
+      // ignore offline SW update error
     }
 
-    // Direct manifest version check bypasses iOS HTTP cache & suspended PWA stale shells
     try {
       const res = await fetch(`./manifest.json?t=${now}`, { cache: 'no-store' });
       if (!res.ok) return;
@@ -117,7 +110,8 @@ if (typeof window !== 'undefined' && import.meta.env.PROD) {
             keys
               .filter(
                 (k) =>
-                  k.startsWith('meowmemo-offline-') && k !== `meowmemo-offline-v${manifest.version}`
+                  k.startsWith('meowmemo-offline-') &&
+                  k !== `meowmemo-offline-v${manifest.version}`
               )
               .map((k) => caches.delete(k))
           );
@@ -167,7 +161,6 @@ if (typeof window !== 'undefined' && import.meta.env.PROD) {
     });
   }
 
-  // Re-check whenever an iPhone Home-Screen PWA resumes from background or regains network
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       void checkForUpdate();
