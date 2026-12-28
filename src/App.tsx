@@ -21,7 +21,7 @@ import {
   SortOrder,
   UndoEntry,
 } from './types/project';
-import { findPlatform, getAllPlatforms } from './data/platforms';
+import { BUILTIN_PLATFORMS, findPlatform, getAllPlatforms } from './data/platforms';
 import {
   buildBackupPayload,
   copyTextToClipboard,
@@ -93,6 +93,7 @@ export default function App() {
   const [presetPlatformId, setPresetPlatformId] = useState<string | null>(null);
   const [platformManagerOpen, setPlatformManagerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
   const [freshProjectId, setFreshProjectId] = useState<string | null>(null);
@@ -378,29 +379,18 @@ export default function App() {
       });
   }, [projects, activeView, selectedPlatformId, searchQuery, customPlatforms, settings.sortOrder]);
 
-  // Platform filter chips shown in the top horizontal strip
-  const filterStripPlatforms = useMemo(
-    () =>
-      allPlatforms.filter(
-        (p) =>
-          p.featured ||
-          p.isCustom ||
-          (platformCounts[p.id] ?? 0) > 0 ||
-          selectedPlatformId === p.id
-      ),
-    [allPlatforms, platformCounts, selectedPlatformId]
+  const selectedPlatform = useMemo(
+    () => selectedPlatformId ? findPlatform(selectedPlatformId, customPlatforms) : null,
+    [customPlatforms, selectedPlatformId]
   );
 
-  const selectedPlatform = useMemo(
-    () =>
-      selectedPlatformId
-        ? allPlatforms.find((p) => p.id === selectedPlatformId) ?? null
-        : null,
-    [allPlatforms, selectedPlatformId]
-  );
+  // A legacy platform only needs a filter while browsing its original projects.
+  const filterStripPlatforms = selectedPlatform && !allPlatforms.some((p) => p.id === selectedPlatform.id)
+    ? [...allPlatforms, selectedPlatform]
+    : allPlatforms;
 
   const viewTitle = useMemo(() => {
-    if (activeView === 'platforms') return '全部平台';
+    if (activeView === 'platforms') return '常用平台';
     if (activeView === 'starred') return '星标常用';
     if (selectedPlatform) return selectedPlatform.name;
     return '全部项目';
@@ -886,7 +876,7 @@ export default function App() {
             <div className="vault-content-inner">
               {activeView === 'platforms' ? (
                 <PlatformsOverview
-                  platforms={allPlatforms}
+                  platforms={BUILTIN_PLATFORMS}
                   projects={projects}
                   onOpenPlatform={(pltId) => {
                     setActiveView('all');
@@ -1039,7 +1029,7 @@ export default function App() {
                         <>
                           <h2 className="empty-vault-title">开始收录你的个人项目</h2>
                           <p className="empty-vault-desc">
-                            按平台整理 GitHub、腾讯云与各类云端项目网址，随时一键直达或复制分享。
+                            把 GitHub 和腾讯云项目放在一起，随时打开或复制网址。
                           </p>
                           <div className="empty-platform-shortcuts">
                             <button
@@ -1064,15 +1054,6 @@ export default function App() {
                                 <PlatformIcon iconKey="tencent" size={20} />
                               </span>
                               <span>添加腾讯云项目</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              className="btn-secondary"
-                              onClick={() => openAddSheet()}
-                            >
-                              <Plus size={17} />
-                              <span>其他平台</span>
                             </button>
                           </div>
                         </>
@@ -1175,7 +1156,7 @@ export default function App() {
           onExportBackup={handleExportBackup}
           onCopyBackupJson={handleCopyBackupJson}
           onImportBackup={handleImportBackup}
-          onClose={() => setSettingsOpen(false)}
+          onClose={closeSettings}
         />
 
         <UndoToast

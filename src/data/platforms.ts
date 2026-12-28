@@ -29,6 +29,10 @@ export const BUILTIN_PLATFORMS: PlatformMeta[] = [
     featured: true,
     urlPlaceholder: 'https://console.cloud.tencent.com/... 或项目域名',
   },
+];
+
+// Keep original labels and icons when viewing or editing older projects.
+const LEGACY_PLATFORMS: PlatformMeta[] = [
   {
     id: 'gitee',
     name: 'Gitee',
@@ -99,11 +103,7 @@ export const CUSTOM_PLATFORM_ICONS: { key: PlatformIconKey; label: string }[] = 
 ];
 
 export function getAllPlatforms(customPlatforms: PlatformMeta[]): PlatformMeta[] {
-  // Keep GitHub & 腾讯云 always first, then custom platforms before "其他网站"
-  const featured = BUILTIN_PLATFORMS.filter((p) => p.featured);
-  const regular = BUILTIN_PLATFORMS.filter((p) => !p.featured && p.id !== 'other');
-  const other = BUILTIN_PLATFORMS.find((p) => p.id === 'other');
-  return [...featured, ...regular, ...customPlatforms, ...(other ? [other] : [])];
+  return [...BUILTIN_PLATFORMS, ...customPlatforms];
 }
 
 export function findPlatform(
@@ -113,7 +113,8 @@ export function findPlatform(
   const all = getAllPlatforms(customPlatforms);
   return (
     all.find((p) => p.id === platformId) ??
-    BUILTIN_PLATFORMS[BUILTIN_PLATFORMS.length - 1]
+    LEGACY_PLATFORMS.find((p) => p.id === platformId) ??
+    LEGACY_PLATFORMS[LEGACY_PLATFORMS.length - 1]
   );
 }
 
@@ -164,33 +165,6 @@ export function inferFromUrl(rawUrl: string): {
       } else if (segments.length > 0) {
         suggestedName = decodeURIComponent(segments[segments.length - 1]);
       }
-    } else if (host === 'gitee.com' || host.endsWith('.gitee.io')) {
-      platformId = 'gitee';
-      if (host === 'gitee.com' && segments.length >= 2) {
-        suggestedName = decodeURIComponent(segments[1].replace(/\.git$/i, ''));
-      }
-    } else if (host.endsWith('.vercel.app') || host === 'vercel.com') {
-      platformId = 'vercel';
-      if (host.endsWith('.vercel.app')) {
-        suggestedName = host.replace(/\.vercel\.app$/, '');
-      } else if (segments.length >= 2) {
-        suggestedName = decodeURIComponent(segments[1]);
-      }
-    } else if (
-      host.endsWith('.pages.dev') ||
-      host.endsWith('.workers.dev') ||
-      host.includes('cloudflare.com')
-    ) {
-      platformId = 'cloudflare';
-      if (host.endsWith('.pages.dev') || host.endsWith('.workers.dev')) {
-        suggestedName = host.split('.')[0];
-      }
-    } else if (
-      host.includes('aliyun.com') ||
-      host.includes('aliyuncs.com') ||
-      host.includes('alibabacloud.com')
-    ) {
-      platformId = 'aliyun';
     }
 
     if (!suggestedName && host) {

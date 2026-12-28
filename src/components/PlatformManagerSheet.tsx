@@ -215,7 +215,7 @@ export const PlatformManagerSheet: React.FC<PlatformManagerSheetProps> = ({
 
               {/* Builtin platforms reference */}
               <section className="form-section">
-                <div className="form-label">内置主流平台</div>
+                <div className="form-label">内置平台</div>
                 <div className="manager-list">
                   {BUILTIN_PLATFORMS.map((plt) => (
                     <div key={plt.id} className="manager-row" style={getPlatformVars(plt)}>

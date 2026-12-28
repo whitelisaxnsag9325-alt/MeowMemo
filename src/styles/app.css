@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MeowMemo Personal Project Hub v1.0.0.9 — Responsive Layout & Components
+   MeowMemo Personal Project Hub v1.0.1.0 — Responsive Layout & Components
    Clean Apple HIG Studio Shelf · 120fps GPU Motion · Mobile & Desktop
    ========================================================================== */
 
@@ -952,7 +952,7 @@ a {
 
 .platforms-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
   gap: 16px;
 }
 

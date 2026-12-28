@@ -26,6 +26,7 @@ import {
   AppearanceMode,
   TextScale,
 } from '../types/project';
+import { checkForUpdate, offlineReady } from '../utils/updates';
 import { formatRelativeDate } from '../utils/storage';
 
 interface SettingsAboutSheetProps {
@@ -96,81 +97,26 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
     setPasteBoxOpen(false);
     setPasteDraft('');
 
-    if ('caches' in window) {
-      caches
-        .keys()
-        .then((keys) => {
-          setOfflineCacheReady(keys.some((k) => k.startsWith('meowmemo-offline-')));
-        })
-        .catch(() => {});
-    }
+    void offlineReady().then(setOfflineCacheReady);
+    const onUpdate = () => setImportNotice('新版已就绪，关闭设置后将自动刷新。');
+    window.addEventListener('meowmemo:updated', onUpdate);
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('meowmemo:updated', onUpdate);
+    };
   }, [open, onClose]);
 
   const handleRefreshOfflineCache = async () => {
     setRefreshingCache(true);
     try {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration('./');
-        if (reg) {
-          await reg.update();
-          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-        } else {
-          await navigator.serviceWorker.register('./sw.js', {
-            scope: './',
-            updateViaCache: 'none',
-          });
-        }
-      }
-      try {
-        const res = await fetch(`./manifest.json?t=${Date.now()}`, { cache: 'no-store' });
-        if (res.ok) {
-          const remote = (await res.json()) as { version?: string };
-          if (remote.version && remote.version !== APP_VERSION) {
-            if ('caches' in window) {
-              const keys = await caches.keys();
-              await Promise.all(
-                keys
-                  .filter((k) => k.startsWith('meowmemo-offline-'))
-                  .map((k) => caches.delete(k))
-              );
-            }
-            window.dispatchEvent(new Event('meowmemo:flush'));
-            setImportNotice(`检测到新版本 v${remote.version}，正在自动刷新…`);
-            window.setTimeout(() => window.location.reload(), 300);
-            return;
-          }
-        }
-      } catch {
-        // Offline — refresh local cache silently
-      }
-
-      if ('caches' in window) {
-        const cache = await caches.open(`meowmemo-offline-v${APP_VERSION}`);
-        await Promise.all(
-          [
-            './',
-            './index.html',
-            './manifest.json',
-            './favicon.png',
-            './assets/icon-192.png',
-            './assets/meowmemo-icon.png',
-          ].map((url) =>
-            fetch(new Request(url, { cache: 'reload' }))
-              .then((r) => (r.ok ? cache.put(url, r) : undefined))
-              .catch(() => undefined)
-          )
-        );
-        setOfflineCacheReady(true);
-      }
-      setImportNotice(`已是最新版本 v${APP_VERSION}，离线缓存已更新`);
-    } catch {
-      setImportNotice('本地存储已启用，部署在 HTTPS 站点后可完整离线使用');
+      const result = await checkForUpdate(true);
+      setOfflineCacheReady(await offlineReady());
+      setImportNotice(result);
     } finally {
       setRefreshingCache(false);
     }

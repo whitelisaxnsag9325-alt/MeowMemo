@@ -25,7 +25,7 @@ export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
           <div>
             <h2 className="overview-heading">按平台浏览</h2>
             <p className="overview-subtext">
-              支持 GitHub、腾讯云等主流开发与云平台，也可随时新增自定义平台。
+              选择 GitHub 或腾讯云，查看项目或添加网址。
             </p>
           </div>
           <button

@@ -14,6 +14,7 @@ import { PlatformIconKey, PlatformMeta, ProjectItem } from '../types/project';
 import {
   CUSTOM_PLATFORM_ICONS,
   CUSTOM_PLATFORM_PALETTES,
+  findPlatform,
   inferFromUrl,
 } from '../data/platforms';
 import { isValidHttpUrl, normalizeUrl } from '../utils/storage';
@@ -131,9 +132,15 @@ export const ProjectFormSheet: React.FC<ProjectFormSheetProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const platformOptions = useMemo(() => {
+    const original = editingProject?.platformId ?? presetPlatformId;
+    if (!original || platforms.some((p) => p.id === original)) return platforms;
+    return [...platforms, { ...findPlatform(original, []), id: original }];
+  }, [editingProject, presetPlatformId, platforms]);
+
   const currentPlatform = useMemo(
-    () => platforms.find((p) => p.id === platformId) ?? platforms[0],
-    [platforms, platformId]
+    () => platformOptions.find((p) => p.id === platformId) ?? platformOptions[0],
+    [platformOptions, platformId]
   );
 
   const inferred = useMemo(() => inferFromUrl(url), [url]);
@@ -306,7 +313,7 @@ export const ProjectFormSheet: React.FC<ProjectFormSheetProps> = ({
                   </div>
 
                   <div className="platform-picker-grid" role="radiogroup" aria-label="所属平台">
-                    {platforms.map((plt) => {
+                    {platformOptions.map((plt) => {
                       const active = platformId === plt.id;
                       return (
                         <button

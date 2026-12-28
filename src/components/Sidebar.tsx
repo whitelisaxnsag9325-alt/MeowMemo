@@ -16,6 +16,7 @@ import {
   NavView,
   PlatformMeta,
 } from '../types/project';
+import { BUILTIN_PLATFORMS } from '../data/platforms';
 import { getPlatformVars, PlatformIcon } from './icons/PlatformIcons';
 
 interface SidebarProps {
@@ -77,8 +78,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       },
       {
         id: 'platforms',
-        label: '全部平台',
-        count: platforms.length,
+        label: '常用平台',
+        count: BUILTIN_PLATFORMS.length,
         icon: <LayoutGrid size={19} strokeWidth={1.85} aria-hidden="true" />,
       },
     ];
