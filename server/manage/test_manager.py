@@ -77,6 +77,27 @@ class Tests(unittest.TestCase):
                 m.callback('created',dict(state=[state], code=['badcallback']),binding)
         self.assertFalse(m.APP.exists())
 
+    def test_login_link(self):
+        status = m.api(dict(method='status'), '')
+        self.assertIsNone(m.login_link(status, '', ''))
+        m.save(m.APP, dict(id=1, client_id='fake'))
+        session = m.session('owner')
+        self.assertIsNone(m.login_link(m.api(dict(method='status'), session), session, ''))
+        status = m.api(dict(method='status'), '')
+        name, binding = m.login_link(status, '', '')
+        self.assertEqual(name, 'flow')
+        link = m.urlsplit(status['loginUrl'])
+        self.assertEqual((link.scheme, link.netloc, link.path), ('https','github.com','/login/oauth/authorize'))
+        state = m.parse_qs(link.query)['state'][0]
+        self.assertEqual(m.flows[state][1], binding)
+        self.assertFalse(m.flows[state][-1])
+        other = m.api(dict(method='status'), '')
+        self.assertIsNone(m.login_link(other, '', binding))
+        self.assertNotIn('loginUrl', other)
+        with self.assertRaises(m.Error):
+            m.callback('login', dict(state=[state], code=['fakecode']), 'wrong')
+        self.assertIn(state, m.flows)
+
     def test_github(self):
         m.save(m.APP, {'id':123})
         self.sid = m.session('owner')

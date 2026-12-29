@@ -53,11 +53,20 @@ function el(tag, text, cls='') {
   return node;
 }
 
-async function api(method, fields={}) {
-  const res = await fetch('api', {method:'POST', cache:'no-store', redirect:'error',
-    headers:{'Content-Type':'application/json', 'X-MeowMemo':'manage'},
-    body:JSON.stringify({method, ...fields})});
-  const data = await res.json();
+async function api(method, fields={}, cancel) {
+  // Bound sign-in waits only. Never abandon a backup or mutation on a short timer.
+  const controller = cancel || new AbortController();
+  const timer = ['status','start'].includes(method) ? setTimeout(() => controller.abort(),10000) : null;
+  let data, res;
+  try {
+    res = await fetch('api', {method:'POST', cache:'no-store', redirect:'error', signal:controller.signal,
+      headers:{'Content-Type':'application/json', 'X-MeowMemo':'manage'},
+      body:JSON.stringify({method, ...fields})});
+    data = await res.json();
+  } catch (error) {
+    if (controller.signal.aborted) throw Error('管理服务连接超时，请检查网络后重试。');
+    throw error;
+  } finally { clearTimeout(timer); }
   if (data.error) {
     if (data.error === '请重新登录。') location.reload();
     throw Error(data.error);
@@ -85,24 +94,88 @@ async function run(task) {
   }
 }
 
-async function connect(deletion=false) {
+const handoff = $('handoff');
+let attempt;
+let loginExpires = 0;
+
+function cancelLogin() {
+  if (!attempt) return;
+  const {controller, timer, deletion, navigated} = attempt;
+  attempt = null;
+  clearTimeout(timer);
+  controller.abort();
+  if (navigated) window.stop();
+  handoff.close();
+  if (deletion) {
+    try { sessionStorage.removeItem(resumeKey); } catch { /* Optional. */ }
+  }
+}
+
+$('stopLogin').onclick = cancelLogin;
+handoff.oncancel = event => { event.preventDefault(); cancelLogin(); };
+
+function watchNavigation(url) {
+  const link = $('openAgain');
+  link.hidden = !url;
+  if (url) link.href = url;
+  attempt.navigated = true;
+  $('handoffHint').textContent = '请在当前窗口完成验证，授权后会自动返回。';
+  clearTimeout(attempt.timer);
+  attempt.timer = setTimeout(() => {
+    $('handoffTitle').textContent = '还没打开 GitHub？';
+    $('handoffHint').textContent = '可以换用蜂窝网络后重试。若仍打不开，请取消并返回，在 Safari 里从管理页重新登录。';
+  }, 5000);
+}
+
+$('openAgain').onclick = event => {
+  if (!attempt || Date.now() >= attempt.expires) {
+    event.preventDefault();
+    cancelLogin();
+    note('链接已过期，请重新开始验证。',true);
+    window.scrollTo(0,0);
+    return;
+  }
+  window.stop();
+  watchNavigation($('openAgain').href);
+};
+
+async function connect(deletion=false, direct='') {
   note('');
-  $('auth').hidden = $('panel').hidden = $('bar').hidden = true;
-  $('loading').querySelector('span').textContent = '正在前往 GitHub…';
-  $('loading').hidden = false;
-  const {url,manifest} = await api('start',{deletion});
-  if (!manifest) return location.assign(url);
-  const form = el('form','');
-  form.action = url;
-  form.method = 'post';
-  form.acceptCharset = 'UTF-8';
-  const field = el('input','');
-  field.type = 'hidden';
-  field.name = field.id = 'manifest';
-  field.value = JSON.stringify(manifest);
-  form.append(field);
-  document.body.append(form);
-  form.submit();
+  const current = {controller:new AbortController(), deletion, expires:loginExpires};
+  attempt = current;
+  $('handoffTitle').textContent = '打开 GitHub';
+  $('handoffHint').textContent = '正在获取登录链接…';
+  $('openAgain').hidden = true;
+  $('stopLogin').disabled = false;
+  handoff.showModal();
+  if (direct) {
+    // Let the user's tap follow the native link in the current browser.
+    watchNavigation(direct);
+    return;
+  }
+  loginExpires = 0;
+  try {
+    const {url,manifest} = await api('start',{deletion},current.controller);
+    if (attempt !== current) return;
+    current.expires = Date.now()+540000;
+    watchNavigation(manifest ? '' : url);
+    if (!manifest) return location.assign(url);
+    const form = el('form','');
+    form.action = url;
+    form.method = 'post';
+    form.acceptCharset = 'UTF-8';
+    const field = el('input','');
+    field.type = 'hidden';
+    field.name = field.id = 'manifest';
+    field.value = JSON.stringify(manifest);
+    form.append(field);
+    document.body.append(form);
+    form.submit();
+  } catch (error) {
+    if (attempt !== current) return;
+    cancelLogin();
+    throw error;
+  }
 }
 
 function checkPhrase() {
@@ -265,7 +338,9 @@ async function resumeDeletion(item) {
 }
 
 async function init() {
-  const state = await api('status');
+  const state = await api('status',{loginLink:true});
+  loginExpires = state.loginUrl ? Date.now()+540000 : 0;
+  $('connect').href = state.loginUrl || './';
   ({role,ready} = state);
   $('loading').hidden = true;
   $('bar').hidden = !role;
@@ -333,7 +408,12 @@ $('logoutAll').onclick = () => run(async () => {
 });
 $('retry').onclick = () => location.reload();
 $('returnCloud').onclick = () => { page='tencent'; run(init); };
-$('connect').onclick = () => run(connect);
+$('connect').onclick = event => {
+  if (busy || attempt) return event.preventDefault();
+  const direct = Date.now() < loginExpires ? $('connect').href : '';
+  if (!direct) event.preventDefault();
+  run(() => connect(false,direct));
+};
 $('file').onchange = () => run(async () => {
   const file = $('file').files[0];
   if (!file || file.size > 512) throw Error('请选择管理码 TXT。');
@@ -368,7 +448,7 @@ for (const btn of document.querySelectorAll('nav button')) {
   btn.onclick = () => run(async () => {page=btn.dataset.page; $('trust').open=false; window.scrollTo(0,0); await refresh();});
 }
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden || !role || busy) return;
+  if (document.hidden || !role || busy || attempt) return;
   try {
     const state = await api('status');
     if (state.role !== role) location.reload();

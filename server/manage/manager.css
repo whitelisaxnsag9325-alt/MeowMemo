@@ -80,6 +80,7 @@ input[type=file] {position:absolute;inset:0;opacity:0;cursor:pointer}
 .profile b {font-size:.98rem;font-weight:630}
 .glyph,.seal {display:grid;place-items:center;flex:none;background:var(--quiet);border-radius:14px;width:44px;height:44px;font-size:21px}
 #connect {margin:20px 0 14px}
+#stopLogin {margin-top:10px}
 #codeBox {border-top:1px solid var(--line)}
 #codeBox summary {min-height:52px}
 #codeBox>p {font-size:.86rem}

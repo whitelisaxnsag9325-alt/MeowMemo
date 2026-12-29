@@ -50,7 +50,7 @@
       <li>安装后回到这里登录。</li>
     </ol>
     <p id="scope">需要仓库管理和 Pages 读写权限，以及代码和元数据读取权限。请核对后再确认。</p>
-    <button class="primary" id="connect"><span>使用 GitHub 登录</span><svg><use href="#arrow"/></svg></button>
+    <a class="link" id="connect" href="./"><span>使用 GitHub 登录</span><svg><use href="#arrow"/></svg></a>
     <details id="codeBox">
       <summary><svg><use href="#cloudMark"/></svg>仅管理腾讯云<svg class="chevron"><use href="#chevron"/></svg></summary>
       <p>请使用手机管理码。自动发现的配对码只能查看项目。</p>
@@ -83,6 +83,14 @@
 </div>
 <button id="retry" hidden>重新连接</button>
 </main>
+<dialog id="handoff" aria-labelledby="handoffTitle">
+<div class="grab"></div>
+<div class="seal"><svg><use href="#github"/></svg></div>
+<h2 id="handoffTitle">打开 GitHub</h2>
+<p id="handoffHint" role="status"></p>
+<a id="openAgain" class="link" href="./" hidden>重新打开 GitHub</a>
+<button id="stopLogin" class="wide">取消并返回</button>
+</dialog>
 <dialog id="verify" aria-labelledby="verifyTitle">
 <div class="grab"></div>
 <div class="seal"><svg><use href="#shield"/></svg></div>

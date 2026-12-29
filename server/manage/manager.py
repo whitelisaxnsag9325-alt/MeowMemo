@@ -128,6 +128,15 @@ def start(sid='', deletion=False):
     return binding, dict(url='https://github.com/login/oauth/authorize?'+query)
 
 
+def login_link(status, sid, current):
+    # Prepare a regular same-tab link, without replacing another tab's pending verification.
+    if not status['ready'] or status['role'] or any(flow[1] == current for flow in flows.values()):
+        return None
+    binding, link = start(sid)
+    status['loginUrl'] = link['url']
+    return ('flow', binding)
+
+
 def callback(path, query, binding):
     state = query.get('state', [''])[0]
     flow = flows.get(state)
@@ -619,6 +628,9 @@ class Handler(BaseHTTPRequestHandler):
             binding, result = start(self.cookie('session'), data.get('deletion') is True)
             return self.reply(result, cookie=('flow', binding))
         result = api(data, self.cookie('session'))
+        if data['method'] == 'status' and data.get('loginLink') is True:
+            cookie = login_link(result, self.cookie('session'), self.cookie('flow'))
+            return self.reply(result, cookie=cookie)
         sid = result.pop('session', None)
         if data['method'] in ('logout', 'logoutAll'):
             sid = ''
