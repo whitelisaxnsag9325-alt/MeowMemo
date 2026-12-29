@@ -1,3 +1,4 @@
+import { SheetSurface } from './SheetSurface';
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Plus, Trash2 } from 'lucide-react';
@@ -74,21 +75,10 @@ export const PlatformManagerSheet: React.FC<PlatformManagerSheetProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18, ease: 'easeOut' }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
           onClick={onClose}
         >
-          <motion.div
-            className="sheet-modal is-wide liquid-glass-heavy"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="platform-manager-title"
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet-grabber" aria-hidden="true" />
+          <SheetSurface label="platform-manager-title" onClose={onClose}>
             <div className="sheet-header">
               <button type="button" className="glass-btn" onClick={onClose}>
                 关闭
@@ -236,7 +226,7 @@ export const PlatformManagerSheet: React.FC<PlatformManagerSheetProps> = ({
                 </div>
               </section>
             </div>
-          </motion.div>
+          </SheetSurface>
         </motion.div>
       )}
     </AnimatePresence>

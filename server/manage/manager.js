@@ -24,7 +24,7 @@ const scheme = matchMedia('(prefers-color-scheme: dark)');
 function syncTheme() {
   const dark = root.dataset.theme === 'dark' || (root.dataset.theme !== 'light' && scheme.matches);
   root.dataset.dark = String(dark);
-  document.querySelector('meta[name="theme-color"]').content = dark ? '#0E1117' : '#F2F4F8';
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#101218' : '#F4F6FA';
 }
 syncTheme();
 scheme.addEventListener('change', syncTheme);

@@ -88,8 +88,8 @@ export function OnlineManager({platform, project}: {platform: string; project?: 
   return (
     <a className={'online-manager' + (project ? ' compact' : '')}
       href={'https://' + host + '/meowmemo/manage/#' + platform + ':' + encodeURIComponent(key.toLowerCase()) + ':' + appearance + ':' + scale}
-      rel="noopener noreferrer" target="_blank">
-      <ShieldCheck size={16} />{project ? '线上管理' : '管理线上项目'}
+      aria-label={project ? '线上管理' : '管理线上项目'} rel="noopener noreferrer" target="_blank">
+      <ShieldCheck size={17} /><span>管理{!project && <span className="management-suffix">线上项目</span>}</span>
     </a>
   );
 }

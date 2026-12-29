@@ -3,13 +3,13 @@
   "name": "MeowMemo · 个人项目库",
   "short_name": "MeowMemo",
   "description": "MeowMemo 个人项目库 — 集中管理 GitHub 和腾讯云上的项目网址，支持离线缓存与 JSON 备份",
-  "version": "1.0.1.6",
+  "version": "1.0.1.7",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
-  "background_color": "#F2F4F8",
-  "theme_color": "#F2F4F8",
+  "background_color": "#F4F6FA",
+  "theme_color": "#F4F6FA",
   "icons": [
     {
       "src": "./assets/icon-192.png",

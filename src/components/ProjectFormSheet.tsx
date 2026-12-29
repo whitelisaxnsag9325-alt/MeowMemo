@@ -1,3 +1,4 @@
+import { SheetSurface } from './SheetSurface';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -265,21 +266,10 @@ export const ProjectFormSheet: React.FC<ProjectFormSheetProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18, ease: 'easeOut' }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
           onClick={onClose}
         >
-          <motion.div
-            className="sheet-modal is-wide liquid-glass-heavy"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="project-form-title"
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet-grabber" aria-hidden="true" />
+          <SheetSurface label="project-form-title" onClose={onClose}>
             <form onSubmit={handleSubmit} className="sheet-form-wrap">
               <div className="sheet-header">
                 <button type="button" className="glass-btn" onClick={onClose}>
@@ -511,7 +501,7 @@ export const ProjectFormSheet: React.FC<ProjectFormSheetProps> = ({
                       onClick={() => setSecondaryOpen(true)}
                     >
                       <Link2 size={16} />
-                      <span>添加附属网址（如线上演示 / 控制台）</span>
+                      <span>添加附属网址</span>
                     </button>
                   ) : (
                     <div className="secondary-link-box">
@@ -648,7 +638,7 @@ export const ProjectFormSheet: React.FC<ProjectFormSheetProps> = ({
                 )}
               </div>
             </form>
-          </motion.div>
+          </SheetSurface>
         </motion.div>
       )}
     </AnimatePresence>

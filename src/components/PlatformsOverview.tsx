@@ -107,6 +107,7 @@ export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
                     <span>查看项目</span>
                     <ArrowRight size={15} />
                   </button>
+                  <OnlineManager platform={platform.id} />
                   <button
                     type="button"
                     className="platform-ov-add-btn"
@@ -118,7 +119,7 @@ export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
                     <span>添加</span>
                   </button>
                 </div>
-                <OnlineManager platform={platform.id} />
+
                 {(platform.id === 'github' || platform.id === 'tencent') && (
                   <DiscoveryPanel source={platform.id} discovery={discovery} onCollect={onCollect} />
                 )}

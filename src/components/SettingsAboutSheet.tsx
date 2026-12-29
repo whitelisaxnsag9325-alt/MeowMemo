@@ -1,3 +1,4 @@
+import { SheetSurface } from './SheetSurface';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -162,27 +163,16 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18, ease: 'easeOut' }}
+          transition={{ duration: 0.22, ease: 'easeOut' }}
           onClick={onClose}
         >
-          <motion.div
-            className="sheet-modal is-wide liquid-glass-heavy"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="settings-sheet-title"
-            initial={{ opacity: 0, y: 28 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sheet-grabber" aria-hidden="true" />
+          <SheetSurface label="settings-sheet-title" onClose={onClose}>
             <div className="sheet-header">
               <button type="button" className="glass-btn" onClick={onClose}>
                 关闭
               </button>
               <h2 id="settings-sheet-title" className="sheet-title">
-                备份、离线与偏好设置
+                偏好设置
               </h2>
               <button
                 type="button"
@@ -547,7 +537,7 @@ export const SettingsAboutSheet: React.FC<SettingsAboutSheetProps> = ({
                 </div>
               </div>
             </div>
-          </motion.div>
+          </SheetSurface>
         </motion.div>
       )}
     </AnimatePresence>

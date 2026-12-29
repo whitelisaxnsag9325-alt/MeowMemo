@@ -4,7 +4,6 @@ import {
   ArrowUpDown,
   LayoutGrid,
   List,
-  Menu,
   PanelLeft,
   Plus,
   Search,
@@ -233,7 +232,7 @@ export default function App() {
     const syncThemeChrome = () => {
       const isDark =
         settings.appearance === 'dark' || (settings.appearance === 'system' && mq.matches);
-      const themeColor = isDark ? '#0E1117' : '#F2F4F8';
+      const themeColor = isDark ? '#101218' : '#F4F6FA';
       const colorScheme = isDark ? 'dark' : 'light';
 
       if (settings.appearance === 'system') {
@@ -734,7 +733,7 @@ export default function App() {
                 initial={{ x: -290 }}
                 animate={{ x: 0 }}
                 exit={{ x: -290 }}
-                transition={{ duration: 0.24, ease: [0.32, 0.72, 0, 1] }}
+                transition={{ type:'spring', stiffness:440, damping:40 }}
                 onClick={(e) => e.stopPropagation()}
                 style={{ width: 286, maxWidth: '84vw', height: '100%' }}
               >
@@ -767,7 +766,7 @@ export default function App() {
         <main id="main-workspace" className="vault-workspace">
           {/* Top Liquid Glass Single-Row Toolbar */}
           <header className="scroll-edge-top">
-            <div className="vault-toolbar liquid-glass">
+            <div className={isNarrowViewport ? 'vault-toolbar compact-toolbar' : 'vault-toolbar liquid-glass'}>
               <div className="toolbar-group" style={{ minWidth: 0 }}>
                 {isNarrowViewport ? (
                   <button
@@ -776,7 +775,7 @@ export default function App() {
                     onClick={() => setDrawerOpen(true)}
                     aria-label="打开平台侧栏"
                   >
-                    <Menu size={20} strokeWidth={1.9} />
+                    <img className="vault-emblem" width="38" height="38" src="./assets/icon-192.png" alt="" />
                   </button>
                 ) : (
                   <button
@@ -799,7 +798,7 @@ export default function App() {
                       <PlatformIcon iconKey={selectedPlatform.iconKey} size={17} />
                     </span>
                   )}
-                  <h1 className="vault-title">{viewTitle}</h1>
+                  <h1 className="vault-title" key={viewTitle}>{viewTitle}</h1>
                   {activeView !== 'platforms' && (
                     <span className="vault-count-pill tabular-nums">
                       {visibleProjects.length}
@@ -833,7 +832,7 @@ export default function App() {
                 </div>
               )}
 
-              <div className="toolbar-group">
+              <div className={isNarrowViewport ? 'toolbar-group quick-tools liquid-glass' : 'toolbar-group'}>
                 {activeView !== 'platforms' && (
                   <button
                     type="button"
@@ -896,7 +895,7 @@ export default function App() {
           </header>
 
           {/* Scrollable Content Region */}
-          <div className="vault-scroll">
+          <div className="vault-scroll" key={activeView}>
             <div className="vault-content-inner">
               {activeView === 'platforms' ? (
                 <PlatformsOverview
@@ -922,7 +921,7 @@ export default function App() {
                         type="search"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="搜索项目名、GitHub、腾讯云或网址…"
+                        placeholder="搜索项目、标签或网址"
                         aria-label="搜索个人项目"
                       />
                       {searchQuery && (
@@ -950,6 +949,7 @@ export default function App() {
                         }`}
                         onClick={() => setSelectedPlatformId(null)}
                       >
+                        {selectedPlatformId === null && <motion.span layoutId="filter-active" className="filter-active" transition={{type:'spring',stiffness:510,damping:39}} />}
                         <span>全部</span>
                         <span className="filter-pill-count tabular-nums">{projects.length}</span>
                       </button>
@@ -967,6 +967,7 @@ export default function App() {
                             style={getPlatformVars(plt)}
                             onClick={() => setSelectedPlatformId(active ? null : plt.id)}
                           >
+                            {active && <motion.span layoutId="filter-active" className="filter-active" transition={{type:'spring',stiffness:510,damping:39}} />}
                             <PlatformIcon iconKey={plt.iconKey} size={15} />
                             <span>{plt.name}</span>
                             <span className="filter-pill-count tabular-nums">{count}</span>
@@ -976,7 +977,7 @@ export default function App() {
 
                       <button
                         type="button"
-                        className="platform-filter-pill is-manage"
+                        className="platform-filter-pill is-manage" aria-label="自定义平台"
                         onClick={() => setPlatformManagerOpen(true)}
                       >
                         <SlidersHorizontal size={14} />

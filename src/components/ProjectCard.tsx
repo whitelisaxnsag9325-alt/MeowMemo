@@ -3,7 +3,8 @@ import React, { useState } from 'react';
 import {
   Check,
   Copy,
-  ExternalLink,
+  ArrowUpRight,
+  Link2,
   Pencil,
   Star,
   Trash2,
@@ -38,6 +39,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
     onDelete,
     onSelectPlatform,
   }) => {
+    const [justStarred, setJustStarred] = useState(false);
     const [copied, setCopied] = useState(false);
     const displayUrl = formatDisplayUrl(project.url);
 
@@ -65,11 +67,19 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
               e.stopPropagation();
               onSelectPlatform(platform.id);
             }}
+            aria-label={`筛选 ${platform.name} 项目`}
             title={`仅看 ${platform.name} 项目`}
           >
-            <PlatformIcon iconKey={platform.iconKey} size={15} />
-            <span>{platform.name}</span>
+            <PlatformIcon iconKey={platform.iconKey} size={24} />
           </button>
+          <a className="project-identity" href={project.url} title={project.url}
+            target="_blank" rel="noopener noreferrer" onClick={() => onVisit(project)}>
+            <h3 className="project-card-title">{project.name.replaceAll(' · ', '\u00a0· ')}</h3>
+            <span className="project-location">
+              <span>{platform.name}</span>
+              <span className="project-url-path">{displayUrl.path && displayUrl.path !== '/' ? displayUrl.path : displayUrl.host}</span>
+            </span>
+          </a>
 
           <div className="project-card-head-actions">
             <button
@@ -80,11 +90,14 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
               title={project.starred ? '取消常用' : '标为常用'}
               onClick={(e) => {
                 e.stopPropagation();
+                setJustStarred(!project.starred);
                 onToggleStar(project.id);
               }}
             >
               <Star
-                size={18}
+                className={justStarred && project.starred ? 'star-arrive' : undefined}
+                onAnimationEnd={() => setJustStarred(false)}
+                size={20}
                 strokeWidth={1.9}
                 fill={project.starred ? 'currentColor' : 'none'}
               />
@@ -116,45 +129,14 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
           </div>
         </div>
 
-        {/* Main Content: Name, Description, URL Strip & Tags */}
-        <div className="project-card-body">
-          <a
-            href={project.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="project-title-link"
-            onClick={() => onVisit(project)}
-          >
-            <h3 className="project-card-title">{project.name}</h3>
-          </a>
-
-          {project.description && (
-            <p className="project-card-desc">{project.description}</p>
-          )}
-
-          <a
-            href={project.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="project-url-strip"
-            title={project.url}
-            onClick={() => onVisit(project)}
-          >
-            <span className="project-url-host">{displayUrl.host}</span>
-            {displayUrl.path && (
-              <span className="project-url-path">{displayUrl.path}</span>
-            )}
-          </a>
-
-          {project.tags.length > 0 && (
-            <div className="project-card-tags">
-              {project.tags.map((tag) => (
-                <span key={tag} className="project-tag-chip">
-                  #{tag}
-                </span>
-              ))}
-            </div>
-          )}
+        {project.description && <p className="project-card-desc">{project.description}</p>}
+        <div className="project-card-meta tabular-nums">
+          <div className="project-card-tags">
+            {project.tags.map(tag => <span key={tag} className="project-tag-chip">#{tag}</span>)}
+          </div>
+          <span>{project.lastVisitedAt
+            ? '访问于 ' + formatRelativeDate(project.lastVisitedAt)
+            : '更新于 ' + formatRelativeDate(project.updatedAt)}</span>
         </div>
 
         {/* Action Footer: 40-44px Clear Controls */}
@@ -164,16 +146,17 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
               href={project.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="card-action-open"
+              className="card-action-open" aria-label="打开项目"
               onClick={() => onVisit(project)}
             >
-              <ExternalLink size={16} strokeWidth={2} aria-hidden="true" />
-              <span>打开项目</span>
+              <span>打开</span><ArrowUpRight size={17} strokeWidth={2} aria-hidden="true" />
             </a>
 
             <button
               type="button"
               className={`card-action-secondary ${copied ? 'is-copied' : ''}`}
+              title={copied ? '已复制' : '复制网址'}
+              aria-label={copied ? '已复制' : '复制网址'}
               onClick={handleCopy}
             >
               {copied ? (
@@ -181,7 +164,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
               ) : (
                 <Copy size={15} strokeWidth={1.95} aria-hidden="true" />
               )}
-              <span>{copied ? '已复制' : '复制网址'}</span>
+              <span>{copied ? '已复制' : '复制'}</span>
             </button>
 
             {project.secondaryLink && (
@@ -190,21 +173,13 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
                 target="_blank"
                 rel="noopener noreferrer"
                 className="card-action-secondary"
-                title={project.secondaryLink.url}
+                title={project.secondaryLink.url} aria-label={project.secondaryLink.label}
                 onClick={() => onVisit(project, project.secondaryLink?.url)}
               >
-                <ExternalLink size={14} strokeWidth={2} aria-hidden="true" />
-                <span>{project.secondaryLink.label}</span>
+                <Link2 size={17} strokeWidth={1.9} aria-hidden="true" />
+                <span>{project.secondaryLink.label === 'GitHub 仓库' ? '仓库' : project.secondaryLink.label}</span>
               </a>
             )}
-          </div>
-
-          <div className="project-card-meta tabular-nums">
-            <span>
-              {project.lastVisitedAt
-                ? `访问于 ${formatRelativeDate(project.lastVisitedAt)}`
-                : `更新于 ${formatRelativeDate(project.updatedAt)}`}
-            </span>
             <OnlineManager platform={project.platformId} project={project} />
           </div>
         </div>

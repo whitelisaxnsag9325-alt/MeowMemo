@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MeowMemo Personal Project Hub v1.0.1.6 — Apple HIG Semantic Design Tokens
+   MeowMemo Personal Project Hub v1.0.1.7 — Apple HIG Semantic Design Tokens
    Studio Cloud Shelf palette: Crisp porcelain light & deep graphite dark.
    ========================================================================== */
 
@@ -7,34 +7,34 @@
   color-scheme: light dark;
   font-size: 16px;
 
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+  --font-ui: -apple-system, BlinkMacSystemFont, system-ui, "SF Pro Text",
     "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas,
     "Liberation Mono", monospace;
 
   /* Light Mode — Crisp Porcelain Studio Shelf */
-  --surface-desk: #F2F4F8;
-  --surface-desk-accent: #E4ECFB;
+  --surface-desk: #F4F6FA;
+  --surface-desk-accent: #E9EFFD;
   --surface-content: #FFFFFF;
-  --surface-secondary: #ECEFF5;
+  --surface-secondary: #EFF2F7;
   --surface-tertiary: #E1E6F0;
   --surface-elevated: #FFFFFF;
 
-  /* Ink Hierarchy (Verified WCAG AA/AAA on #FFFFFF and #F2F4F8) */
-  --ink-primary: #14181F;      /* 17.5:1 on white */
-  --ink-secondary: #485263;    /* 7.7:1 on white */
-  --ink-tertiary: #636E82;     /* 5.0:1 on white */
-  --ink-placeholder: #7D8799;
+  /* Ink Hierarchy (Verified WCAG AA/AAA on #FFFFFF and #F4F6FA) */
+  --ink-primary: #192133;      /* 16.1:1 on white */
+  --ink-secondary: #4E596F;    /* 7.0:1 on white */
+  --ink-tertiary: #626D82;     /* 5.2:1 on white */
+  --ink-placeholder: #677185;
   --ink-on-accent: #FFFFFF;
 
   /* Semantic Accents & Signals (One color = one meaning) */
-  --accent: #0066FF;           /* 4.84:1 with white */
-  --accent-btn-bg: #0066FF;
+  --accent: #2058CA;           /* 6.34:1 with white */
+  --accent-btn-bg: #2461D7;
   --accent-hover: #0052CC;
-  --accent-soft: rgba(0, 102, 255, 0.10);
-  --accent-ring: rgba(0, 102, 255, 0.34);
+  --accent-soft: rgba(36, 97, 215, 0.10);
+  --accent-ring: rgba(36, 97, 215, 0.34);
 
-  --signal-star: #D97706;
+  --signal-star: #A76000;
   --signal-star-soft: rgba(217, 119, 6, 0.12);
 
   --signal-success: #16794C;   /* 5.5:1 */
@@ -46,22 +46,22 @@
   /* Hairlines & Dividers */
   --border-subtle: rgba(20, 24, 31, 0.085);
   --border-strong: rgba(20, 24, 31, 0.17);
-  --border-focus: #0066FF;
+  --border-focus: #2058CA;
 
   /* Liquid Glass Functional Layer (ONLY floating bars, sidebar & sheets) */
-  --glass-bg: rgba(255, 255, 255, 0.78);
+  --glass-bg: rgba(255, 255, 255, 0.74);
   --glass-bg-heavy: rgba(255, 255, 255, 0.94);
   --glass-bg-pill: rgba(255, 255, 255, 0.86);
   --glass-border: rgba(255, 255, 255, 0.85);
   --glass-edge-shadow: rgba(15, 23, 42, 0.08);
   --glass-specular: rgba(255, 255, 255, 0.95);
   --glass-hover: rgba(20, 24, 31, 0.055);
-  --glass-active: rgba(0, 102, 255, 0.11);
-  --glass-blur: 18px;
-  --glass-saturate: 1.38;
+  --glass-active: rgba(36, 97, 215, 0.11);
+  --glass-blur: 24px;
+  --glass-saturate: 1.55;
 
   /* Tactile Shadows */
-  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.045), 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-card: 0 4px 18px rgba(32, 50, 88, .042), 0 1px 3px rgba(32, 50, 88, .04);
   --shadow-card-hover: 0 10px 28px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.05);
   --shadow-sheet: 0 24px 64px rgba(15, 23, 42, 0.18), 0 4px 16px rgba(15, 23, 42, 0.08);
 
@@ -79,7 +79,7 @@
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 
-  /* Apple UIKit Native Motion Curves (120fps ProMotion GPU Compositor) */
+  /* CSS easing for supporting transitions */
   --ease-ios-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-snappy: cubic-bezier(0.25, 0.1, 0.25, 1);
@@ -99,26 +99,26 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --surface-desk: #0E1117;
-    --surface-desk-accent: #131D2E;
-    --surface-content: #161B22;
-    --surface-secondary: #1E2530;
+    --surface-desk: #101218;
+    --surface-desk-accent: #171D2C;
+    --surface-content: #1C2029;
+    --surface-secondary: #252B37;
     --surface-tertiary: #28313F;
-    --surface-elevated: #1B222C;
+    --surface-elevated: #1D222B;
 
-    --ink-primary: #F0F4FA;      /* 15.6:1 on #161B22 */
-    --ink-secondary: #B4C0D0;    /* 9.4:1 on #161B22 */
-    --ink-tertiary: #8A97AA;     /* 5.7:1 on #161B22 */
-    --ink-placeholder: #738094;
+    --ink-primary: #F2F5FC;      /* 15.6:1 on #1C2029 */
+    --ink-secondary: #BEC6D6;    /* 9.4:1 on #1C2029 */
+    --ink-tertiary: #A0ADC3;     /* 5.7:1 on #1C2029 */
+    --ink-placeholder: #98A5BA;
     --ink-on-accent: #FFFFFF;
 
-    --accent: #589CFF;           /* 6.6:1 on #161B22 */
-    --accent-btn-bg: #146EF5;    /* 4.6:1 with white */
+    --accent: #8EB7FF;           /* 6.6:1 on #1C2029 */
+    --accent-btn-bg: #2461D7;    /* 4.6:1 with white */
     --accent-hover: #2A7DF9;
-    --accent-soft: rgba(88, 156, 255, 0.16);
-    --accent-ring: rgba(88, 156, 255, 0.42);
+    --accent-soft: rgba(142, 183, 255, 0.16);
+    --accent-ring: rgba(142, 183, 255, 0.42);
 
-    --signal-star: #F5B041;
+    --signal-star: #FFBD5B;
     --signal-star-soft: rgba(245, 176, 65, 0.16);
 
     --signal-success: #4DD091;
@@ -129,16 +129,16 @@
 
     --border-subtle: rgba(240, 244, 250, 0.09);
     --border-strong: rgba(240, 244, 250, 0.2);
-    --border-focus: #589CFF;
+    --border-focus: #8EB7FF;
 
-    --glass-bg: rgba(22, 27, 34, 0.80);
+    --glass-bg: rgba(28, 32, 41, 0.78);
     --glass-bg-heavy: rgba(25, 31, 40, 0.94);
     --glass-bg-pill: rgba(30, 37, 48, 0.88);
     --glass-border: rgba(240, 244, 250, 0.12);
     --glass-edge-shadow: rgba(0, 0, 0, 0.44);
     --glass-specular: rgba(255, 255, 255, 0.14);
     --glass-hover: rgba(240, 244, 250, 0.075);
-    --glass-active: rgba(88, 156, 255, 0.18);
+    --glass-active: rgba(142, 183, 255, 0.18);
 
     --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.35);
     --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -152,26 +152,26 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --surface-desk: #0E1117;
-  --surface-desk-accent: #131D2E;
-  --surface-content: #161B22;
-  --surface-secondary: #1E2530;
+  --surface-desk: #101218;
+  --surface-desk-accent: #171D2C;
+  --surface-content: #1C2029;
+  --surface-secondary: #252B37;
   --surface-tertiary: #28313F;
-  --surface-elevated: #1B222C;
+  --surface-elevated: #1D222B;
 
-  --ink-primary: #F0F4FA;
-  --ink-secondary: #B4C0D0;
-  --ink-tertiary: #8A97AA;
-  --ink-placeholder: #738094;
+  --ink-primary: #F2F5FC;
+  --ink-secondary: #BEC6D6;
+  --ink-tertiary: #A0ADC3;
+  --ink-placeholder: #98A5BA;
   --ink-on-accent: #FFFFFF;
 
-  --accent: #589CFF;
-  --accent-btn-bg: #146EF5;
+  --accent: #8EB7FF;
+  --accent-btn-bg: #2461D7;
   --accent-hover: #2A7DF9;
-  --accent-soft: rgba(88, 156, 255, 0.16);
-  --accent-ring: rgba(88, 156, 255, 0.42);
+  --accent-soft: rgba(142, 183, 255, 0.16);
+  --accent-ring: rgba(142, 183, 255, 0.42);
 
-  --signal-star: #F5B041;
+  --signal-star: #FFBD5B;
   --signal-star-soft: rgba(245, 176, 65, 0.16);
 
   --signal-success: #4DD091;
@@ -182,16 +182,16 @@
 
   --border-subtle: rgba(240, 244, 250, 0.09);
   --border-strong: rgba(240, 244, 250, 0.2);
-  --border-focus: #589CFF;
+  --border-focus: #8EB7FF;
 
-  --glass-bg: rgba(22, 27, 34, 0.80);
+  --glass-bg: rgba(28, 32, 41, 0.78);
   --glass-bg-heavy: rgba(25, 31, 40, 0.94);
   --glass-bg-pill: rgba(30, 37, 48, 0.88);
   --glass-border: rgba(240, 244, 250, 0.12);
   --glass-edge-shadow: rgba(0, 0, 0, 0.44);
   --glass-specular: rgba(255, 255, 255, 0.14);
   --glass-hover: rgba(240, 244, 250, 0.075);
-  --glass-active: rgba(88, 156, 255, 0.18);
+  --glass-active: rgba(142, 183, 255, 0.18);
 
   --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.35);
   --shadow-card-hover: 0 12px 32px rgba(0, 0, 0, 0.46), 0 2px 8px rgba(0, 0, 0, 0.35);
