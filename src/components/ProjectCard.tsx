@@ -1,3 +1,4 @@
+import { OnlineManager } from './OnlineManager';
 import React, { useState } from 'react';
 import {
   Check,
@@ -103,8 +104,8 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
             <button
               type="button"
               className="card-icon-btn is-danger-hover desktop-only-action"
-              aria-label={`删除 ${project.name}`}
-              title="删除项目"
+              aria-label={`从本机移除 ${project.name}`}
+              title="从本机移除"
               onClick={(e) => {
                 e.stopPropagation();
                 onDelete(project.id);
@@ -204,6 +205,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
                 ? `访问于 ${formatRelativeDate(project.lastVisitedAt)}`
                 : `更新于 ${formatRelativeDate(project.updatedAt)}`}
             </span>
+            <OnlineManager platform={project.platformId} project={project} />
           </div>
         </div>
       </article>

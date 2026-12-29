@@ -1,3 +1,4 @@
+import { OnlineManager } from './OnlineManager';
 import React from 'react';
 import { ArrowRight, Plus, SlidersHorizontal } from 'lucide-react';
 import { PlatformMeta, ProjectItem } from '../types/project';
@@ -117,6 +118,7 @@ export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
                     <span>添加</span>
                   </button>
                 </div>
+                <OnlineManager platform={platform.id} />
                 {(platform.id === 'github' || platform.id === 'tencent') && (
                   <DiscoveryPanel source={platform.id} discovery={discovery} onCollect={onCollect} />
                 )}

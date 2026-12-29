@@ -26,7 +26,7 @@ interface SwipeableProjectRowProps {
 export const SwipeableProjectRow: React.FC<SwipeableProjectRowProps> = ({
   disabled = false,
   isOpen,
-  deleteAriaLabel = '删除此项目',
+  deleteAriaLabel = '从本机移除',
   onOpenChange,
   onDelete,
   children,
@@ -99,7 +99,7 @@ export const SwipeableProjectRow: React.FC<SwipeableProjectRowProps> = ({
         iconWrap.style.transform = `scale(${scale.toFixed(3)}) translateZ(0)`;
       }
       if (label) {
-        label.textContent = armed ? '松手删除' : '删除';
+        label.textContent = armed ? '松手移除' : '移除';
         label.style.opacity = exposed > 42 ? '1' : '0';
       }
     }
@@ -409,7 +409,7 @@ export const SwipeableProjectRow: React.FC<SwipeableProjectRowProps> = ({
               <Trash2 size={20} strokeWidth={2.1} />
             </span>
             <span ref={labelRef} className="swipe-delete-label">
-              删除
+              移除
             </span>
           </button>
         </div>

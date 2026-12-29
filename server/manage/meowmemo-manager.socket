@@ -1,0 +1,11 @@
+[Unit]
+Description=MeowMemo management socket
+
+[Socket]
+ListenStream=/run/meowmemo-manager.sock
+SocketMode=0660
+SocketGroup=www-data
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target

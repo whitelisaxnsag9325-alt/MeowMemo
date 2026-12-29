@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>线上项目管理 · MeowMemo</title>
+<link rel="stylesheet" href="manager.css">
+<script defer src="manager.js"></script>
+</head>
+<body>
+<main>
+<header><strong>MeowMemo</strong><button id="exit" hidden>退出管理</button></header>
+<h1>线上项目管理</h1>
+<p id="message" role="status" aria-live="polite">正在检查登录状态…</p>
+<section id="auth" hidden>
+<h2 id="title">连接 GitHub</h2>
+<p id="hint"></p>
+<ol id="steps">
+<li>先在同一浏览器登录 GitHub，再回这里创建私人应用，保留自动生成的名称。</li>
+<li>选择 <b>All repositories</b> 并安装，范围包含现在和将来的仓库。</li>
+<li>返回这里登录，管理 GitHub Pages 和腾讯云项目。</li>
+</ol>
+<p id="scope">需要仓库管理和 Pages 读写、代码及元数据读取权限。请核对账号和权限再确认。</p>
+<button class="primary" id="connect">继续前往 GitHub</button>
+<details id="codeBox">
+<summary>仅管理腾讯云</summary>
+<p>选择手机管理码 TXT，或粘贴管理码。用于自动发现的配对码无法管理网站。</p>
+<label>选择管理码文件<input type="file" id="file" accept=".txt,text/plain"></label>
+<form id="cloud"><input id="code" type="password" placeholder="粘贴手机管理码" autocomplete="off" aria-label="手机管理码" required>
+<button>验证</button></form>
+</details>
+</section>
+<div hidden id="panel">
+<nav><button data-page="github">GitHub</button><button data-page="tencent">腾讯云</button><button data-page="history">记录</button></nav>
+<div id="list"></div>
+<button class="wide" id="refresh">刷新状态</button>
+<p>登录有效期 15 分钟。备份保留在服务器，退出后无法继续操作。</p>
+</div>
+</main>
+<dialog><form id="confirm">
+<h2 id="action"></h2><b id="target"></b><p id="url"></p><p id="warning"></p>
+<div id="challenge"><p>请输入下方文字确认</p><strong id="phrase"></strong>
+<input id="typed" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="确认文字"></div>
+<footer><button type="button" id="cancel">取消</button><button id="submit">确认</button></footer>
+</form></dialog>
+</body>
+</html>

@@ -642,7 +642,7 @@ export const ProjectFormSheet: React.FC<ProjectFormSheetProps> = ({
                       }}
                     >
                       <Trash2 size={16} />
-                      <span>删除此项目</span>
+                      <span>从本机移除</span>
                     </button>
                   </div>
                 )}

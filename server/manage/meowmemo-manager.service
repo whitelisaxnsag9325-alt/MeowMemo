@@ -1,0 +1,26 @@
+[Unit]
+Description=MeowMemo mobile site manager
+Requires=meowmemo-manager.socket
+After=network-online.target
+
+[Service]
+User=meowmemo-manager
+Group=meowmemo-manager
+ExecStart=/usr/bin/python3 -IB /opt/meowmemo/manage/manager.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/meowmemo-manager /var/lib/meowmemo-gates
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=400M
+TasksMax=35
+LimitCORE=0

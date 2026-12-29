@@ -45,6 +45,7 @@ import { SettingsAboutSheet } from './components/SettingsAboutSheet';
 import { UndoToast } from './components/Overlays';
 import { getPlatformVars, PlatformIcon } from './components/icons/PlatformIcons';
 
+import { OnlineProvider } from './components/OnlineManager';
 import { useDiscovery } from './utils/useDiscovery';
 import { Candidate, missing } from './utils/discovery';
 
@@ -483,10 +484,10 @@ export default function App() {
     (projectId: string) => {
       const target = projects.find((p) => p.id === projectId);
       if (!target) return;
-      pushUndoSnapshot(`删除「${target.name}」`);
+      pushUndoSnapshot(`从本机移除「${target.name}」`);
       setProjects((prev) => prev.filter((p) => p.id !== projectId));
       setOpenSwipeId(null);
-      showToast(`已删除「${target.name}」`, true);
+      showToast(`已从本机移除「${target.name}」`, true);
     },
     [projects, pushUndoSnapshot, showToast]
   );
@@ -676,6 +677,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <OnlineProvider projects={projects} paired={discovery.paired}>
       <a href="#main-workspace" className="skip-link">
         跳转到项目列表
       </a>
@@ -1134,7 +1136,7 @@ export default function App() {
                               key={project.id}
                               disabled={!isNarrowViewport}
                               isOpen={openSwipeId === project.id}
-                              deleteAriaLabel={`删除 ${project.name}`}
+                              deleteAriaLabel={`从本机移除 ${project.name}`}
                               onOpenChange={(open) =>
                                 setOpenSwipeId(open ? project.id : null)
                               }
@@ -1207,6 +1209,7 @@ export default function App() {
           onDismiss={() => setToastMessage(null)}
         />
       </div>
+      </OnlineProvider>
     </MotionConfig>
   );
 }

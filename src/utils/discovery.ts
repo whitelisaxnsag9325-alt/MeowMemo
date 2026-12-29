@@ -148,7 +148,7 @@ async function livePages(signal: AbortSignal): Promise<Catalog> {
   }
 }
 
-function pairInfo(code: string) {
+export function pairInfo(code: string) {
   const match = /^MM1\.((?:\d{1,3}\.){3}\d{1,3})\.([A-Za-z0-9_-]{43})$/.exec(code);
   if (!match || match[1].split('.').some((v) => Number(v) > 255 || String(+v) !== v)) {
     throw new DiscoveryError('请选择配对码文件，或粘贴完整的 MM1 配对码。');
