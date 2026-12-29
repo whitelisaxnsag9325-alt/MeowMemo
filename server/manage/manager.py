@@ -570,7 +570,7 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, data, content='application/json', status=200, redirect=None, cookie=None):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
         self.send_response(status)
-        self.send_header('Content-Type', content+'; charset=utf-8')
+        self.send_header('Content-Type', content if content.startswith('image/') else content+'; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         if redirect:
             self.send_header('Location', redirect)
@@ -596,6 +596,8 @@ class Handler(BaseHTTPRequestHandler):
         check(req.path.startswith(PREFIX))
         path = req.path[len(PREFIX):]
         if self.command == 'GET':
+            if path == 'icon-192.png':
+                return self.reply((ROOT / path).read_bytes(), 'image/png')
             if path in ('', 'manager.js', 'manager.css'):
                 return self.reply((ROOT / (path or 'index.html')).read_bytes(),
                                   {'': 'text/html', 'manager.js': 'application/javascript',

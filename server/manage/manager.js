@@ -12,7 +12,32 @@ try {
   if (/^(github|tencent):/.test(fragment)) sessionStorage.setItem('target',fragment);
   if (!fragment) landing = sessionStorage.getItem('target') || '';
 } catch { /* The default tab still works. */ }
-const [tab, ref] = landing.split(':');
+const [tab, ref, appearance, scale] = landing.split(':');
+const root = document.documentElement;
+try {
+  if (['system','light','dark'].includes(appearance)) sessionStorage.setItem('appearance',appearance);
+  if (['standard','large','xlarge'].includes(scale)) sessionStorage.setItem('textScale',scale);
+  root.dataset.theme = sessionStorage.getItem('appearance') || 'system';
+  root.dataset.scale = sessionStorage.getItem('textScale') || 'standard';
+} catch { /* System defaults work without storage. */ }
+const scheme = matchMedia('(prefers-color-scheme: dark)');
+function syncTheme() {
+  const dark = root.dataset.theme === 'dark' || (root.dataset.theme !== 'light' && scheme.matches);
+  root.dataset.dark = String(dark);
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#0E1117' : '#F2F4F8';
+}
+syncTheme();
+scheme.addEventListener('change', syncTheme);
+
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  const use = document.createElementNS(ns, 'use');
+  svg.setAttribute('aria-hidden','true');
+  use.setAttribute('href','#'+name);
+  svg.append(use);
+  return svg;
+}
 let page = tab === 'tencent' ? tab : 'github';
 let pending, role, ready, busy = false;
 
@@ -44,20 +69,27 @@ async function api(method, fields={}) {
 async function run(task) {
   if (busy) return;
   busy = true;
+  root.setAttribute('aria-busy','true');
   document.querySelectorAll('button').forEach(btn => btn.disabled = true);
   try { await task(); }
   catch (e) {
+    $('loading').hidden = true;
+    $('retry').hidden = !$('panel').hidden || !$('auth').hidden;
     note(e instanceof TypeError || e instanceof SyntaxError ? '连接中断，请先刷新核对操作结果。' : e.message, true);
     window.scrollTo(0,0);
   } finally {
     busy = false;
+    root.removeAttribute('aria-busy');
     document.querySelectorAll('button').forEach(btn => btn.disabled = false);
     checkPhrase();
   }
 }
 
 async function connect(deletion=false) {
-  note('正在前往 GitHub…');
+  note('');
+  $('auth').hidden = $('panel').hidden = $('bar').hidden = true;
+  $('loading').querySelector('span').textContent = '正在前往 GitHub…';
+  $('loading').hidden = false;
   const {url,manifest} = await api('start',{deletion});
   if (!manifest) return location.assign(url);
   const form = el('form','');
@@ -117,17 +149,26 @@ async function prepare(project, action) {
 }
 
 function card(p) {
-  const box = el('section','');
+  const box = el('section','','card project '+page);
   const line = el('div','','line');
-  line.append(el('b',p.name),el('small',statuses[p.status]));
-  const link = el('a',p.url);
+  const glyph = el('span','','glyph');
+  glyph.append(icon(page === 'github' ? 'github' : 'cloudMark'));
+  const title = el('div','','info');
+  const status = el('small',statuses[p.status], 'status '+p.status);
+  const link = el('a',page === 'github' ? '查看仓库' : '打开网站');
+  link.setAttribute('aria-label',link.textContent+' '+p.name);
   link.href = p.url;
+  link.title = p.url;
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
-  box.append(line,link);
+  link.append(icon('link'));
+  title.append(el('b',p.name),link);
+  line.append(glyph,title,status);
+  box.append(line);
   if (p.status === 'protected') return box;
   function button(action, danger=false) {
     const btn = el('button',labels[action],danger ? 'danger' : '');
+    btn.prepend(icon(({backup:'box',pause:'pause',restore:'play'})[action] || 'trash'));
     btn.onclick = () => run(() => prepare(p,action));
     return btn;
   }
@@ -136,7 +177,9 @@ function card(p) {
   box.append(row);
   if (p.status === 'live' || page === 'github') {
     const more = el('details','');
-    more.append(el('summary','删除选项'));
+    const toggle = el('summary','删除选项');
+    toggle.append(icon('chevron'));
+    more.append(toggle);
     if (p.status === 'live') more.append(button('remove',true));
     if (page === 'github') more.append(button('erase',true));
     box.append(more);
@@ -147,13 +190,22 @@ function card(p) {
 async function refresh(result='') {
   const list = $('list');
   list.replaceChildren();
-  for (const btn of document.querySelectorAll('nav button')) btn.classList.toggle('active',btn.dataset.page === page);
+  for (const btn of document.querySelectorAll('nav button')) {
+    btn.classList.toggle('active',btn.dataset.page === page);
+    btn.setAttribute('aria-pressed',String(btn.dataset.page === page));
+  }
+  $('footnote').hidden = page === 'history';
   note(result || '正在检查项目…');
   let rows;
   if (page === 'github') {
     if (role !== 'owner') {
       const btn = el('button',ready ? '登录 GitHub' : '连接 GitHub','primary');
-      btn.onclick = () => { $('auth').hidden = false; $('panel').hidden = true; $('codeBox').hidden = true; };
+      btn.onclick = () => {
+        note('');
+        $('auth').hidden = false;
+        $('panel').hidden = $('bar').hidden = $('codeBox').hidden = true;
+        $('returnCloud').hidden = false;
+      };
       list.append(btn);
       return note('本次仅验证了腾讯云管理码。');
     }
@@ -169,7 +221,7 @@ async function refresh(result='') {
     const data = await api('list');
     if (page === 'history') {
       for (const item of data.history) {
-        const box = el('section','');
+        const box = el('section','','card event');
         box.append(el('small',new Date(item.at*1000).toLocaleString('zh-CN')),
           el('h2',item.name+' · '+labels[item.action]),el('p',item.result));
         list.append(box);
@@ -184,7 +236,11 @@ async function refresh(result='') {
   }
   rows.sort((a,b) => Number(matches(b))-Number(matches(a)));
   note(result || (rows.length+' 个项目 · '+(page === 'github' ? '仅显示公开 Pages 和已撤下的站点' : '仅显示已配置管理权限的站点')));
-  rows.forEach(p => list.append(card(p)));
+  rows.forEach(p => {
+    const item = card(p);
+    if (matches(p)) item.classList.add('focused');
+    list.append(item);
+  });
 }
 
 function showTrust(state) {
@@ -211,14 +267,18 @@ async function resumeDeletion(item) {
 async function init() {
   const state = await api('status');
   ({role,ready} = state);
-  $('title').textContent = ready ? '登录 GitHub' : '首次连接 GitHub';
+  $('loading').hidden = true;
+  $('bar').hidden = !role;
+  $('owner').textContent = state.owner;
+  $('title').textContent = ready ? '管理线上项目' : '连接 GitHub';
+  $('connect').querySelector('span').textContent = ready ? '使用 GitHub 登录' : '前往 GitHub 创建应用';
   $('steps').hidden = $('scope').hidden = ready;
-  $('hint').textContent = '请使用 '+state.owner+' 登录。'+(ready ? '验证后即可管理两个平台。' : '首次授权请在同一浏览器完成。');
+  $('hint').textContent = ready ? '登录后即可管理 GitHub Pages 和腾讯云项目' : '首次授权请在同一浏览器完成';
   $('auth').hidden = !!role;
   $('panel').hidden = $('exit').hidden = !role;
   if (!role) {
     note(tab === 'error' ? '未完成验证，请检查账号并在同一浏览器重试。' :
-      tab === 'installed' ? '已返回管理页，请登录核对权限。' : '管理线上网站需要单独验证。',tab === 'error');
+      tab === 'installed' ? '已返回管理页，请登录核对权限。' : '',tab === 'error');
     return;
   }
   showTrust(state);
@@ -271,6 +331,8 @@ $('logoutAll').onclick = () => run(async () => {
   await api('logoutAll');
   location.replace('./');
 });
+$('retry').onclick = () => location.reload();
+$('returnCloud').onclick = () => { page='tencent'; run(init); };
 $('connect').onclick = () => run(connect);
 $('file').onchange = () => run(async () => {
   const file = $('file').files[0];
@@ -303,7 +365,7 @@ $('confirm').onsubmit = e => {
 };
 $('refresh').onclick = () => run(() => refresh());
 for (const btn of document.querySelectorAll('nav button')) {
-  btn.onclick = () => run(async () => {page=btn.dataset.page; await refresh();});
+  btn.onclick = () => run(async () => {page=btn.dataset.page; $('trust').open=false; window.scrollTo(0,0); await refresh();});
 }
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !role || busy) return;

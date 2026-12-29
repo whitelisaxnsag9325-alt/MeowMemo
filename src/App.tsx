@@ -677,7 +677,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <OnlineProvider projects={projects} paired={discovery.paired}>
+      <OnlineProvider projects={projects} paired={discovery.paired} appearance={settings.appearance} scale={settings.textScale}>
       <a href="#main-workspace" className="skip-link">
         跳转到项目列表
       </a>

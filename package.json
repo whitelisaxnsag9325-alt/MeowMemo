@@ -1,7 +1,7 @@
 {
   "name": "meowmemo",
-  "version": "1.0.15",
-  "appVersion": "1.0.1.5",
+  "version": "1.0.16",
+  "appVersion": "1.0.1.6",
   "private": true,
   "type": "module",
   "description": "MeowMemo — 个人项目库 Personal Project Hub（支持 GitHub、腾讯云与自定义平台网址管理）",

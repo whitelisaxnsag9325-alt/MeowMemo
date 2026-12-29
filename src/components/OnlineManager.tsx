@@ -5,7 +5,7 @@ import { githubOwner, pairInfo } from '../utils/discovery';
 
 // Pin the destination. A URL imported from an arbitrary backup must never choose the login server.
 const trusted = 'd883577a57a9c02aa6278e5a8817477644c6cbb58628a73956c5ac9883d62c46';
-const Management = createContext({host: '', remember: async (_: string) => false});
+const Management = createContext({host: '', appearance: 'system', scale: 'standard', remember: async (_: string) => false});
 
 async function valid(host: string) {
   if (!/^([0-9]{1,3}\.){3}[0-9]{1,3}$/.test(host) || !crypto.subtle) return false;
@@ -13,8 +13,8 @@ async function valid(host: string) {
   return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') === trusted;
 }
 
-export function OnlineProvider({projects, paired, children}: {
-  projects: ProjectItem[]; paired: boolean; children: React.ReactNode;
+export function OnlineProvider({projects, paired, appearance, scale, children}: {
+  projects: ProjectItem[]; paired: boolean; appearance: string; scale: string; children: React.ReactNode;
 }) {
   const [host, setHost] = useState('');
   useEffect(() => {
@@ -51,11 +51,11 @@ export function OnlineProvider({projects, paired, children}: {
       return true;
     } catch { return false; }
   }
-  return <Management.Provider value={{host, remember}}>{children}</Management.Provider>;
+  return <Management.Provider value={{host, remember, appearance, scale}}>{children}</Management.Provider>;
 }
 
 export function OnlineManager({platform, project}: {platform: string; project?: ProjectItem}) {
-  const {host, remember} = useContext(Management);
+  const {host, remember, appearance, scale} = useContext(Management);
   const [error, setError] = useState(false);
   if (platform !== 'github' && platform !== 'tencent') return null;
   if (!host) return project ? null : (
@@ -87,7 +87,7 @@ export function OnlineManager({platform, project}: {platform: string; project?: 
   }
   return (
     <a className={'online-manager' + (project ? ' compact' : '')}
-      href={'https://' + host + '/meowmemo/manage/#' + platform + ':' + encodeURIComponent(key.toLowerCase())}
+      href={'https://' + host + '/meowmemo/manage/#' + platform + ':' + encodeURIComponent(key.toLowerCase()) + ':' + appearance + ':' + scale}
       rel="noopener noreferrer" target="_blank">
       <ShieldCheck size={16} />{project ? '线上管理' : '管理线上项目'}
     </a>

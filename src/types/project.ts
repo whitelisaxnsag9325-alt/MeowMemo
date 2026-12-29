@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.1.5';
+export const APP_VERSION = '1.0.1.6';
 export const APP_NAME_ZH = '个人项目库';
 export const APP_NAME_EN = 'MeowMemo';
 export const APP_TAGLINE = 'Personal Project Hub';
