@@ -1,0 +1,19 @@
+[Unit]
+Description=MeowMemo shared public GitHub Pages index
+Requires=meowmemo-pages.socket
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/bin/python3 -IB /opt/meowmemo/pages.py
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=80M

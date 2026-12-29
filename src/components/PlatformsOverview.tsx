@@ -33,7 +33,7 @@ export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
           <div>
             <h2 className="overview-heading">按平台浏览</h2>
             <p className="overview-subtext">
-              每 5 分钟自动检查，收录前可预览。
+              前台自动检查，收录前可预览。
             </p>
           </div>
           <button

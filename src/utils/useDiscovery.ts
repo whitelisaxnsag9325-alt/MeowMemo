@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectItem } from '../types/project';
-import { cachedPages, Candidate, discover, missing, siteKey, Source } from './discovery';
+import { CLOUD_INTERVAL, GITHUB_INTERVAL, cachedPages, Candidate, discover, missing, siteKey, Source } from './discovery';
 
 const PAIR = 'meowmemo_catalog_pair_v1';
 const IGNORED = 'meowmemo_discovery_ignored_v1';
 const sources: Source[] = ['github', 'tencent'];
-type Feed = { origin: string; items: Candidate[]; checking: boolean; checked: number; error: string };
-const empty: Feed = { origin: '', items: [], checking: false, checked: 0, error: '' };
+type Feed = { slow: boolean; origin: string; items: Candidate[]; checking: boolean; checked: number; error: string };
+const empty: Feed = { slow: false, origin: '', items: [], checking: false, checked: 0, error: '' };
 function read(key: string) {
   try { return localStorage.getItem(key) || ''; } catch { return ''; }
 }
@@ -24,15 +24,15 @@ export function useDiscovery(projects: ProjectItem[]) {
   const [paired, setPaired] = useState(() => Boolean(read(PAIR)));
   const [ignored, setIgnored] = useState(readIgnored);
   const active = useRef<Partial<Record<Source, AbortController>>>({});
-  const last = useRef({github: 0, tencent: 0});
+  const due = useRef({github: 0, tencent: 0});
 
   const refresh = useCallback(async (source: Source, force = true, pairing?: string) => {
-    const code = source === 'tencent' ? (pairing ?? read(PAIR)).trim() : '';
+    const code = (pairing ?? read(PAIR)).trim();
     if (source === 'tencent' && !code && pairing === undefined) return;
-    if (active.current[source] || (!force && Date.now() - last.current[source] < 300_000)) return;
+    if (active.current[source] || (!force && Date.now() < due.current[source])) return;
     const controller = new AbortController();
     active.current[source] = controller;
-    last.current[source] = Date.now();
+    due.current[source] = Date.now() + (source === 'github' ? GITHUB_INTERVAL : CLOUD_INTERVAL);
     const update = (patch: Partial<Feed>) => setFeeds((f) => ({
       ...f, [source]: { ...f[source], ...patch },
     }));
@@ -45,6 +45,7 @@ export function useDiscovery(projects: ProjectItem[]) {
         catch { throw new Error('无法保存配对，请允许本机存储。'); }
         setPaired(true);
       }
+      due.current[source] = Date.now() + feed.retryMs;
       update({ ...feed, checking: false, error: '' });
     } catch (error) {
       if (active.current[source] === controller) {
@@ -59,7 +60,7 @@ export function useDiscovery(projects: ProjectItem[]) {
     const check = () => {
       if (!document.hidden && navigator.onLine) sources.forEach((s) => void refresh(s, false));
     };
-    const online = () => { last.current = {github: 0, tencent: 0}; check(); };
+    const online = () => { due.current = {github: 0, tencent: 0}; check(); };
     const sync = (e: StorageEvent) => {
       if (e.key === IGNORED) setIgnored(readIgnored());
       if (e.key === PAIR || e.key === null) {
@@ -71,7 +72,7 @@ export function useDiscovery(projects: ProjectItem[]) {
       }
     };
     const initial = window.setTimeout(check, 0);
-    const interval = window.setInterval(check, 60_000);
+    const interval = window.setInterval(check, 3000);
     document.addEventListener('visibilitychange', check);
     window.addEventListener('online', online);
     window.addEventListener('storage', sync);
@@ -84,6 +85,16 @@ export function useDiscovery(projects: ProjectItem[]) {
       sources.forEach((s) => active.current[s]?.abort());
     };
   }, [refresh]);
+
+  const previousPair = useRef(paired);
+  useEffect(() => {
+    if (previousPair.current === paired) return;
+    previousPair.current = paired;
+    active.current.github?.abort();
+    delete active.current.github;
+    due.current.github = 0;
+    if (!document.hidden && navigator.onLine) void refresh('github');
+  }, [paired, refresh]);
 
   function disconnect() {
     localStorage.removeItem(PAIR);

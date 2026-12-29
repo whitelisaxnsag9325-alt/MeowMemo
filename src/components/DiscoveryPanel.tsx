@@ -21,7 +21,7 @@ function PairCloud({ discovery }: Pick<Props, 'discovery'>) {
   return (
     <div className="discovery">
       <div className="discover-line"><strong>连接腾讯云</strong><ShieldCheck size={18} /></div>
-      <p>首次选择配对码文件，之后自动检查。配对码仅保存在这台设备上。</p>
+      <p>此设备尚未配对。选择配对码文件或粘贴配对码后，可查看腾讯云项目并共享 GitHub 查询结果。</p>
       <input ref={file} type="file" accept=".txt,text/plain" hidden
         aria-label="腾讯云配对码文件" onChange={async (e) => {
           const input = e.currentTarget;
@@ -53,7 +53,7 @@ function PairCloud({ discovery }: Pick<Props, 'discovery'>) {
 }
 
 export function DiscoveryPanel({source, discovery, onCollect}: Props) {
-  const {pending, hidden, checking, checked, error, items, origin} = discovery.bySource[source];
+  const {pending, hidden, checking, checked, error, items, origin, slow} = discovery.bySource[source];
   const [confirming, setConfirming] = useState(false);
   if (source === 'tencent' && !discovery.paired) return <PairCloud discovery={discovery} />;
   const label = source === 'github' ? 'GitHub Pages' : '腾讯云';
@@ -71,10 +71,15 @@ export function DiscoveryPanel({source, discovery, onCollect}: Props) {
           <RefreshCw size={15} /> {checking ? '检查中…' : '立即检查'}
         </button>
       </div>
+      <div className="discovery-mode">
+        {source === 'tencent' ? (error ? '已保存配对码 · 连接异常' : '此设备已配对')
+          : discovery.paired ? '通过腾讯云共享查询' : '本机查询 · 无需登录 GitHub'}
+      </div>
       <p aria-live="polite" className="discover-status">
         {checked ? <>{origin ? origin + ' · ' + stamp : time + ' 检查'} · 共 {items.length} 项 · {pending.length ? pending.length + ' 项待收录' : '暂无新项目'}</>
           : checking ? '正在读取项目清单…' : !navigator.onLine ? '当前离线，联网后将重试。' : null}
       </p>
+      {slow && <p>GitHub 剩余查询次数较少，已自动降低检查频率。</p>}
       {origin && <p>显示上次获取的公开项目，稍后自动检查更新。</p>}
       {error && <p role="alert">{error}</p>}
       {pending.length > 0 && (

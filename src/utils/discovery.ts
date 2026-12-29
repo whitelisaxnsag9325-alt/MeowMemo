@@ -46,6 +46,7 @@ async function request(url: string, signal: AbortSignal, token?: string) {
     throw new Error();
   }
   if (!response.ok) throw new DiscoveryError('暂时无法读取项目，请稍后重试。');
+  if (!token) pace(response, Number(new URL(url).searchParams.get('page')) || 1);
   return response.json();
 }
 
@@ -58,6 +59,8 @@ const known: Record<string, [string, string]> = {
   'fengbao-christmas': ['逢宝的圣诞记忆树', '点开星河中的照片，浏览圣诞相册。'],
 };
 
+export const GITHUB_INTERVAL = 40_000;
+export const CLOUD_INTERVAL = 20_000;
 type PublicRepo = { name: string; description: string };
 type Catalog = { owner: string; checked: number; repos: PublicRepo[] };
 const cacheKey = 'meowmemo_pages_' + githubOwner;
@@ -69,13 +72,30 @@ function cooldown() {
   catch { return nextTry; }
 }
 
+function deferUntil(until: number) {
+  nextTry = until;
+  try { localStorage.setItem(cooldownKey, String(until)); } catch { /* session only */ }
+}
+
+// Leave at least five requests for other clients on the same public IP.
+function pace(response: Response, page: number) {
+  const now = Date.now();
+  const left = Number(response.headers.get('x-ratelimit-remaining') ?? 60);
+  const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
+  let delay = GITHUB_INTERVAL;
+  if (left <= 5) delay = Math.max(delay, reset ? reset - now + 2000 : 300_000);
+  else if (left <= 18 * page && reset) {
+    delay = Math.max(delay, Math.ceil((reset - now + 2000) * page / (left - 5)));
+  }
+  deferUntil(now + delay);
+}
+
 function backOff(response: Response) {
   const now = Date.now();
   const seconds = Number(response.headers.get('retry-after'));
   const reset = response.headers.get('x-ratelimit-remaining') === '0'
     ? Number(response.headers.get('x-ratelimit-reset')) * 1000 : 0;
-  nextTry = Math.max(reset || 0, now + (seconds > 0 ? seconds : 300) * 1000);
-  try { localStorage.setItem(cooldownKey, String(nextTry)); } catch { /* session only */ }
+  deferUntil(Math.max(reset + 2000, now + (seconds > 0 ? seconds : 300) * 1000));
 }
 
 function validate(data: Catalog): Catalog {
@@ -85,7 +105,7 @@ function validate(data: Catalog): Catalog {
   return data;
 }
 
-function result(catalog: Catalog, origin: string) {
+function result(catalog: Catalog, origin: string, retryMs = GITHUB_INTERVAL, slow = false) {
   const items = catalog.repos.map(({name, description}): Candidate => {
     const domain = githubOwner + '.github.io';
     const path = name.toLowerCase() === domain ? '' : name + '/';
@@ -97,7 +117,7 @@ function result(catalog: Catalog, origin: string) {
       secondaryLink: {label: 'GitHub 仓库', url: 'https://github.com/' + githubOwner + '/' + name},
     };
   });
-  return { items, origin, checked: catalog.checked };
+  return { items, origin, checked: catalog.checked, retryMs, slow };
 }
 
 function remember(data: Catalog) {
@@ -119,7 +139,7 @@ async function livePages(signal: AbortSignal): Promise<Catalog> {
   for (let page = 1; ; page++) {
     const rows = await request('https://api.github.com/users/' + githubOwner +
       '/repos?type=owner&per_page=100&page=' + page, signal);
-    if (!Array.isArray(rows)) throw new Error();
+    if (!Array.isArray(rows) || (rows.length === 100 && cooldown() - Date.now() > GITHUB_INTERVAL)) throw new Error();
     for (const repo of rows) {
       if (!repo.has_pages || repo.private || repo.owner?.login?.toLowerCase() !== githubOwner) continue;
       repos.push({ name: repo.name, description: repo.description || '' });
@@ -128,47 +148,72 @@ async function livePages(signal: AbortSignal): Promise<Catalog> {
   }
 }
 
-async function pages(signal: AbortSignal) {
-  if (Date.now() >= cooldown()) {
+function pairInfo(code: string) {
+  const match = /^MM1\.((?:\d{1,3}\.){3}\d{1,3})\.([A-Za-z0-9_-]{43})$/.exec(code);
+  if (!match || match[1].split('.').some((v) => Number(v) > 255 || String(+v) !== v)) {
+    throw new DiscoveryError('请选择配对码文件，或粘贴完整的 MM1 配对码。');
+  }
+  return { host: match[1], token: match[2] };
+}
+
+async function pages(signal: AbortSignal, code: string) {
+  const saved = readCache();
+  let retryMs = GITHUB_INTERVAL;
+  if (code || Date.now() >= cooldown()) {
     const direct = new AbortController();
     const stop = () => direct.abort();
     signal.addEventListener('abort', stop);
-    const timer = window.setTimeout(stop, 5500);
+    const timer = window.setTimeout(stop, 7500);
     try {
+      // A paired device uses the serialized server cache exclusively. Its
+      // credential is never sent to GitHub or included in the backup.
+      if (code) {
+        const { host, token } = pairInfo(code);
+        const data = await request('https://' + host + '/meowmemo/v1/github', direct.signal, token);
+        if (Number.isFinite(data.retryMs)) retryMs = Math.max(1000, Math.min(300_000, data.retryMs));
+        if (data.stale || !data.checked) throw new Error();
+        const catalog = validate({ owner: data.owner, repos: data.repos, checked: data.checked });
+        remember(catalog);
+        return result(catalog, '', retryMs, Boolean(data.slow));
+      }
+      // A browser without pairing shares its clock across reloads and tabs.
+      deferUntil(Date.now() + GITHUB_INTERVAL);
       const data = await livePages(direct.signal);
       remember(data);
-      return result(data, '');
+      const wait = Math.max(GITHUB_INTERVAL, cooldown() - Date.now());
+      return result(data, '', Math.min(wait, 300_000), wait > GITHUB_INTERVAL);
     } catch {
       if (signal.aborted) throw new Error();
     } finally {
       window.clearTimeout(timer);
       signal.removeEventListener('abort', stop);
     }
+  } else {
+    const wait = cooldown() - Date.now();
+    if (saved && Date.now() - saved.checked < GITHUB_INTERVAL && wait <= GITHUB_INTERVAL) {
+      return result(saved, '', Math.max(1000, wait));
+    }
+    retryMs = Math.min(300_000, Math.max(1000, wait));
   }
-  const saved = readCache();
   try {
     const res = await fetch('./github-pages.json', { signal, cache: 'no-store', credentials: 'omit' });
     if (!res.ok) throw new Error();
     const snapshot = validate(await res.json());
     if (!saved || saved.checked <= snapshot.checked) {
       remember(snapshot);
-      return result(snapshot, '站点备用清单');
+      return result(snapshot, '站点备用清单', retryMs);
     }
   } catch { /* Prefer a previously verified list to an empty result. */ }
-  if (saved) return result(saved, '本机缓存');
+  if (saved) return result(saved, '本机缓存', retryMs);
   throw new DiscoveryError('暂时无法更新 GitHub 清单，联网后会自动重试。');
 }
 
 async function cloud(code: string, signal: AbortSignal): Promise<Candidate[]> {
-  const match = /^MM1\.((?:\d{1,3}\.){3}\d{1,3})\.([A-Za-z0-9_-]{43})$/.exec(code);
-  if (!match || match[1].split('.').some((v) => Number(v) > 255 || String(+v) !== v)) {
-    throw new DiscoveryError('请选择配对码文件，或粘贴完整的 MM1 配对码。');
-  }
-  const host = match[1];
-  const data = await request('https://' + host + '/meowmemo/v1/projects', signal, match[2]);
+  const { host, token } = pairInfo(code);
+  const data = await request('https://' + host + '/meowmemo/v1/projects', signal, token);
   if (!Array.isArray(data.projects) || !Number.isFinite(data.generatedAt)) throw new Error();
-  if (Date.now() - data.generatedAt > 30 * 60_000) {
-    throw new DiscoveryError('服务器清单超过 30 分钟未刷新，请稍后重试。');
+  if (Date.now() - data.generatedAt > 120_000) {
+    throw new DiscoveryError('服务器清单超过 2 分钟未刷新，请稍后重试。');
   }
   return data.projects.map((row: Record<string, unknown>) => {
     if (typeof row.url !== 'string' || typeof row.name !== 'string') throw new Error();
@@ -186,8 +231,8 @@ async function cloud(code: string, signal: AbortSignal): Promise<Candidate[]> {
 export async function discover(source: Source, code: string, controller: AbortController) {
   const timer = window.setTimeout(() => controller.abort(), 15_000);
   try {
-    if (source === 'github') return await pages(controller.signal);
-    return { items: await cloud(code, controller.signal), origin: '', checked: Date.now() };
+    if (source === 'github') return await pages(controller.signal, code);
+    return { items: await cloud(code, controller.signal), origin: '', checked: Date.now(), retryMs: CLOUD_INTERVAL, slow: false };
   } catch (error) {
     if (error instanceof DiscoveryError) throw error;
     throw new Error(navigator.onLine ? '检查失败，请确认网络后重试。' : '当前离线，联网后将重试。');

@@ -1,0 +1,11 @@
+[Unit]
+Description=MeowMemo Pages index (Nginx only)
+
+[Socket]
+ListenStream=/run/meowmemo-pages.sock
+SocketMode=0660
+SocketGroup=www-data
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target
