@@ -16,6 +16,7 @@
 <section id="auth" hidden>
 <h2 id="title">连接 GitHub</h2>
 <p id="hint"></p>
+<p>登录后信任此浏览器 30 天。请仅在自己的设备上使用。</p>
 <ol id="steps">
 <li>先在同一浏览器登录 GitHub，再回这里创建私人应用，保留自动生成的名称。</li>
 <li>选择 <b>All repositories</b> 并安装，范围包含现在和将来的仓库。</li>
@@ -32,13 +33,33 @@
 </details>
 </section>
 <div hidden id="panel">
+<details id="trust">
+<summary>设备信任 <span id="expiry"></span></summary>
+<p id="generalUntil"></p>
+<p id="deleteUntil"></p>
+<p>退出管理会清除此浏览器的两项信任。清除网站数据、更换浏览器或使用无痕模式后可能需要重新登录。</p>
+<button id="forget" hidden>取消删除信任</button>
+<button class="danger" id="logoutAll" hidden>退出所有设备</button>
+</details>
 <nav><button data-page="github">GitHub</button><button data-page="tencent">腾讯云</button><button data-page="history">记录</button></nav>
 <div id="list"></div>
 <button class="wide" id="refresh">刷新状态</button>
-<p>登录有效期 15 分钟。备份保留在服务器，退出后无法继续操作。</p>
+<p>备份保留在服务器。每次删除前都需确认名称。</p>
 </div>
 </main>
-<dialog><form id="confirm">
+<dialog id="verify" aria-labelledby="verifyTitle">
+<h2 id="verifyTitle">验证删除权限</h2>
+<p id="verifyHint"></p>
+<p>验证后，管理和删除权限从现在起有效 30 天。每次删除仍需输入名称。验证本身不会删除项目。</p>
+<button id="verifyGithub" class="primary">前往 GitHub 验证</button>
+<form id="verifyCloud" hidden>
+<label>重新选择手机管理码文件<input id="verifyFile" type="file" accept=".txt,text/plain"></label>
+<input id="verifyCode" type="password" placeholder="或粘贴手机管理码" autocomplete="off" aria-label="验证删除的手机管理码" required>
+<button class="primary">验证并信任 30 天</button>
+</form>
+<button class="wide" id="cancelVerify">取消</button>
+</dialog>
+<dialog id="actionDialog"><form id="confirm">
 <h2 id="action"></h2><b id="target"></b><p id="url"></p><p id="warning"></p>
 <div id="challenge"><p>请输入下方文字确认</p><strong id="phrase"></strong>
 <input id="typed" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="确认文字"></div>

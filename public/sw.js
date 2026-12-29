@@ -1,7 +1,7 @@
-/* MeowMemo v1.0.1.4. Vite fills this list with the hashes of the actual build. */
+/* MeowMemo v1.0.1.5. Vite fills this list with the hashes of the actual build. */
 const ASSETS = /* PRECACHE */ [];
 const PREFIX = 'meowmemo-offline-';
-const CACHE_NAME = 'meowmemo-offline-v1.0.1.4-__BUILD_ID__';
+const CACHE_NAME = 'meowmemo-offline-v1.0.1.5-__BUILD_ID__';
 const scope = self.registration.scope;
 const urls = new Set(ASSETS.map(([path]) => new URL(path, scope).href));
 

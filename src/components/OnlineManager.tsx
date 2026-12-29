@@ -61,7 +61,7 @@ export function OnlineManager({platform, project}: {platform: string; project?: 
   if (!host) return project ? null : (
     <details className="discovery">
       <summary>线上项目管理</summary>
-      <p>首次使用请粘贴专属管理页网址，或在腾讯云卡片完成只读配对。管理网站时需单独登录。</p>
+      <p>首次使用请粘贴专属管理页网址，或在腾讯云卡片完成只读配对。登录后可信任此浏览器 30 天。</p>
       <form className="pair-form" onSubmit={async e => {
         e.preventDefault();
         const input = e.currentTarget.elements.namedItem('address') as HTMLInputElement;

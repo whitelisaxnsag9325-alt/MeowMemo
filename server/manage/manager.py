@@ -32,7 +32,9 @@ ADMIN = {'administration': 'write', 'pages': 'write'}
 PERMISSIONS = {**ADMIN, 'contents': 'read'}
 APP = DATA / 'app.json'
 LOG = DATA / 'history'
-flows, sessions, prompts = {}, {}, {}
+TRUST_SECONDS = 30 * 24 * 60 * 60
+DELETIONS = ('remove', 'erase')
+flows, prompts = {}, {}
 
 
 class Error(Exception):
@@ -105,11 +107,14 @@ def installation(app):
     return item
 
 
-def start():
+def start(sid='', deletion=False):
+    previous = fingerprint(sid)
+    if deletion:
+        check(device(previous).get('role') == 'owner', '请重新登录。')
     state, binding, verifier = [secrets.token_urlsafe(32) for _ in range(3)]
     app = read(APP)
     name = 'MeowMemo-' + secrets.token_hex(6)
-    flows[state] = (time.time()+600, binding, verifier, name, bool(app))
+    flows[state] = (time.time()+600, binding, verifier, name, bool(app), previous, deletion)
     if not app:
         manifest = dict(name=name, url='https://'+cfg['owner']+'.github.io/MeowMemo/', public=False,
                         hook_attributes={'url': BASE+'webhook', 'active': False},
@@ -117,7 +122,8 @@ def start():
                         callback_urls=[BASE+'login'], default_permissions=PERMISSIONS)
         return binding, dict(url='https://github.com/settings/apps/new?state='+state, manifest=manifest)
     query = urlencode(dict(client_id=app['client_id'], redirect_uri=BASE+'login', state=state,
-                           login=cfg['owner'], code_challenge_method='S256',
+                           **({'prompt': 'select_account'} if deletion else {'login': cfg['owner']}),
+                           code_challenge_method='S256',
                            code_challenge=b64(hashlib.sha256(verifier.encode()).digest())))
     return binding, dict(url='https://github.com/login/oauth/authorize?'+query)
 
@@ -126,7 +132,7 @@ def callback(path, query, binding):
     state = query.get('state', [''])[0]
     flow = flows.get(state)
     check(flow and flow[0] > time.time() and flow[1] == binding, '授权已过期，请在同一个浏览器重试。')
-    _, _, verifier, name, login = flows.pop(state)
+    _, _, verifier, name, login, previous, deletion = flows.pop(state)
     code = query.get('code', [''])[0]
     check(re.fullmatch('[a-zA-Z0-9_-]{8,256}', code), '未收到授权，请重试。')
     if path == 'created':
@@ -144,17 +150,73 @@ def callback(path, query, binding):
         client_id=app['client_id'], client_secret=app['client_secret'], code=code,
         redirect_uri=BASE+'login', code_verifier=verifier)).get('access_token')
     check(token and owner(github('/user', token)), '仅允许项目所有者登录。')
-    return BASE, session('owner')
+    # The Strict session cookie is not sent on the cross-site OAuth redirect.
+    # The single-use flow binds the browser to the session that started verification.
+    return BASE + ('#verified' if deletion else ''), session('owner', previous, deletion)
 
 
 def install_link():
     return 'https://github.com/apps/' + read(APP)['slug'] + '/installations/new'
 
 
-def session(role):
+def fingerprint(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def principal(role):
+    if role == 'cloud':
+        return fingerprint(cfg['digest'])
+    return str(cfg['uid']) + '/' + str(read(APP, {}).get('id'))
+
+
+def devices():
+    # One serial worker. Only digests of random cookies are stored on disk.
+    path = DATA / 'devices.json'
+    items = read(path, {})
+    valid = {k: v for k, v in items.items() if v['until'] > time.time()
+             and v['principal'] == principal(v['role'])}
+    if len(items) != len(valid):
+        save(path, valid)
+    return valid
+
+
+def device(digest):
+    return devices().get(digest, {})
+
+
+def session(role, previous=None, deletion=False):
+    items = devices()
+    if deletion:
+        check(items.get(previous, {}).get('role') == role, '请重新登录。')
+    items.pop(previous, None)
     key = secrets.token_urlsafe(32)
-    sessions[key] = (time.time()+900, role)
+    until = int(time.time()) + TRUST_SECONDS
+    items[fingerprint(key)] = dict(role=role, principal=principal(role), until=until,
+                                   deleteUntil=until if deletion else 0)
+    save(DATA / 'devices.json', items)
     return key
+
+
+def revoke(digest, method):
+    items = devices()
+    if method == 'logoutAll':
+        check(items.get(digest, {}).get('role') == 'owner')
+        items.clear()
+        flows.clear()
+        prompts.clear()
+    else:
+        if method == 'forgetDeletion':
+            check(digest in items)
+            items[digest]['deleteUntil'] = 0
+        else:
+            items.pop(digest, None)
+        for state, flow in list(flows.items()):
+            if flow[5] == digest:
+                del flows[state]
+        for nonce, prompt in list(prompts.items()):
+            if prompt[1] == digest:
+                del prompts[nonce]
+    save(DATA / 'devices.json', items)
 
 
 def token_for(repo, permissions):
@@ -436,18 +498,28 @@ def act(p, repo, action):
     return '已关闭 Pages，仓库保留。GitHub 更新可能需要几分钟。'
 
 
+def needs_verification(action, key):
+    # GitHub uses the same Pages DELETE endpoint for pause and remove.
+    return action in DELETIONS or (action == 'pause' and key.startswith('g'))
+
+
 def api(data, sid):
     method = data['method']
-    role = sessions.get(sid, (0, None))[1]
+    digest = fingerprint(sid)
+    trust = device(digest)
+    role = trust.get('role')
     if method == 'status':
-        return dict(role=role, ready=APP.exists(), owner=cfg['owner'])
-    if method == 'cloud':
+        return dict(role=role, ready=APP.exists(), owner=cfg['owner'],
+                    until=trust.get('until', 0), deleteUntil=trust.get('deleteUntil', 0))
+    if method in ('cloud', 'verifyCloud'):
+        if method == 'verifyCloud':
+            check(role == 'cloud', '请重新登录。')
         check(hmac.compare_digest(cfg['digest'], hashlib.sha256(data['code'].encode()).hexdigest()),
               '管理码不正确。请使用手机管理码，发现项目的配对码只能读取清单。')
-        return {'session': session('cloud')}
+        return {'session': session('cloud', digest, method == 'verifyCloud')}
     check(role, '请重新登录。')
-    if method == 'logout':
-        sessions.pop(sid)
+    if method in ('logout', 'logoutAll', 'forgetDeletion'):
+        revoke(digest, method)
         return {}
     if method == 'list':
         history = [json.loads(line) for line in LOG.read_text().splitlines()] if LOG.exists() else []
@@ -465,18 +537,22 @@ def api(data, sid):
         if repo:
             valid.append('erase')
         check(action in valid)
+        if needs_verification(action, p['id']) and trust['deleteUntil'] <= time.time():
+            return dict(verify=True, role=role)
         nonce = secrets.token_urlsafe(24)
         phrase = cfg['owner']+'/'+p['name'] if action == 'erase' else (
             p['name'] if action == 'remove' else '')
-        prompts[nonce] = (time.time()+120, sid, p, action, phrase)
+        prompts[nonce] = (time.time()+120, digest, p, action, phrase)
         return dict(nonce=nonce, project=p, action=action, phrase=phrase)
     check(method == 'confirm')
     pending = prompts.pop(data['nonce'], None)
-    check(pending and pending[0] >= time.time() and pending[1] == sid, '确认已过期，请重新选择。')
+    check(pending and pending[0] >= time.time() and pending[1] == digest, '确认已过期，请重新选择。')
     _, _, original, action, phrase = pending
     check(phrase == data.get('phrase', ''), '确认文字不一致。')
     p, repo = lookup(original['id'], role)
     check(p == original)
+    check(trust['until'] > time.time(), '请重新登录。')
+    check(not needs_verification(action, p['id']) or trust['deleteUntil'] > time.time(), '请重新验证删除权限。')
     record(p, action, '开始')
     try:
         result = act(p, repo, action)
@@ -500,7 +576,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Location', redirect)
         if cookie:
             name, value = cookie
-            attrs = 'Lax; Max-Age=600' if name == 'flow' else 'Strict; Max-Age=900'
+            attrs = 'Lax; Max-Age=600' if name == 'flow' else f'Strict; Max-Age={TRUST_SECONDS}'
             if not value:
                 attrs = 'Strict; Max-Age=0'
             self.send_header('Set-Cookie', f'__Host-mm-{name}={value}; Path=/; Secure; HttpOnly; SameSite={attrs}')
@@ -512,7 +588,7 @@ class Handler(BaseHTTPRequestHandler):
                     if '=' in part).get('__Host-mm-'+name, '')
 
     def handle_request(self):
-        for store in (flows, sessions, prompts):
+        for store in (flows, prompts):
             for key in list(store):
                 if store[key][0] <= time.time():
                     del store[key]
@@ -538,11 +614,11 @@ class Handler(BaseHTTPRequestHandler):
         check(0 < length <= 4096)
         data = json.loads(self.rfile.read(length))
         if data['method'] == 'start':
-            binding, result = start()
+            binding, result = start(self.cookie('session'), data.get('deletion') is True)
             return self.reply(result, cookie=('flow', binding))
         result = api(data, self.cookie('session'))
         sid = result.pop('session', None)
-        if data['method'] == 'logout':
+        if data['method'] in ('logout', 'logoutAll'):
             sid = ''
         self.reply(result, cookie=('session', sid) if sid is not None else None)
 

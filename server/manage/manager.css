@@ -20,7 +20,7 @@ button:disabled { opacity:.5 }
 button.primary,.wide,.link { display:block;width:100%;text-align:center;margin:16px 0;text-decoration:none }
 button.primary,nav .active { background:#0866dc;color:white }
 label { position:relative;display:block;text-align:center;margin:12px 0;overflow:hidden }
-#file { opacity:0;position:absolute;inset:0;width:100% }
+#file,#verifyFile { opacity:0;position:absolute;inset:0;width:100% }
 summary { padding:12px 0;cursor:pointer }
 input { width:100%;border:1px solid var(--line);background:var(--bg);min-width:0 }
 #cloud button { flex:none }
@@ -38,3 +38,11 @@ dialog { margin:auto;width:min(92%,450px);max-height:88dvh }
 dialog::backdrop { background:#101a2f66;backdrop-filter:blur(6px) }
 footer,#typed { margin-top:14px }
 [hidden] { display:none!important }
+#trust { margin:0 0 12px;border:1px solid var(--line);border-radius:18px;background:var(--card);padding:0 15px }
+#trust[open] { padding-bottom:12px }
+#trust summary { font-weight:600 }
+#expiry { float:right;color:var(--secondary);font-size:14px;font-weight:400 }
+#trust button { font-size:15px;padding-inline:10px }
+#verify .wide { margin:0 }
+#verifyCloud label { margin-top:16px }
+#verifyCloud input { font-size:16px }

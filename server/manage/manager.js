@@ -1,6 +1,9 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const modal = document.querySelector('dialog');
+const modal = $('actionDialog');
+const verify = $('verify');
+let requested;
+const resumeKey = 'meowmemo_verify_action';
 const labels = {backup:'备份', pause:'暂停', restore:'恢复上线', remove:'删除站点', erase:'删除仓库'};
 const statuses = {live:'已启用', protected:'受保护', paused:'已暂停', removed:'已撤下'};
 const fragment = location.hash.slice(1);
@@ -53,9 +56,9 @@ async function run(task) {
   }
 }
 
-async function connect() {
+async function connect(deletion=false) {
   note('正在前往 GitHub…');
-  const {url,manifest} = await api('start');
+  const {url,manifest} = await api('start',{deletion});
   if (!manifest) return location.assign(url);
   const form = el('form','');
   form.action = url;
@@ -76,6 +79,19 @@ function checkPhrase() {
 
 async function prepare(project, action) {
   pending = await api('prepare', {id:project.id, action});
+  if (pending.verify) {
+    requested = {id:project.id, action, page};
+    pending = null;
+    $('verifyGithub').hidden = role !== 'owner';
+    $('verifyCloud').hidden = role !== 'cloud';
+    $('verifyHint').textContent = role === 'owner'
+      ? '请再次选择你的 GitHub 账号。验证成功后，本浏览器可管理两个平台的删除操作。'
+      : '请再验证一次手机管理码。此项信任仅用于腾讯云。';
+    if (action === 'pause') $('verifyHint').textContent += ' GitHub 暂停和删除站点都会关闭 Pages，均需验证。';
+    $('verifyCode').value = '';
+    verify.showModal();
+    return;
+  }
   const gh = project.id.startsWith('g');
   const notices = {
     backup:gh ? '备份 Git 分支、标签和 Pages 配置，不含 LFS 文件、议题、附件、密钥或其他仓库设置。' :
@@ -171,6 +187,27 @@ async function refresh(result='') {
   rows.forEach(p => list.append(card(p)));
 }
 
+function showTrust(state) {
+  const stamp = seconds => new Date(seconds*1000).toLocaleString('zh-CN', {
+    year:'numeric', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false
+  });
+  const enabled = state.deleteUntil*1000 > Date.now();
+  $('expiry').textContent = enabled ? '管理和删除已验证' : '管理已验证';
+  $('generalUntil').textContent = '管理信任到期时间 '+stamp(state.until);
+  $('deleteUntil').textContent = enabled ? '删除信任到期时间 '+stamp(state.deleteUntil) :
+    '首次删除需单独验证身份，之后 30 天内不再重复验证。';
+  $('forget').hidden = !enabled;
+  $('logoutAll').hidden = state.role !== 'owner';
+}
+
+async function resumeDeletion(item) {
+  if (!item || !['github','tencent'].includes(item.page) ||
+      !['pause','remove','erase'].includes(item.action) || typeof item.id !== 'string') return;
+  page = item.page;
+  await refresh('已验证删除权限。请核对项目名称和网址。');
+  await prepare({id:item.id},item.action);
+}
+
 async function init() {
   const state = await api('status');
   ({role,ready} = state);
@@ -184,11 +221,56 @@ async function init() {
       tab === 'installed' ? '已返回管理页，请登录核对权限。' : '管理线上网站需要单独验证。',tab === 'error');
     return;
   }
+  showTrust(state);
   if (role === 'cloud') page = 'tencent';
   try { sessionStorage.removeItem('target'); } catch { /* Optional. */ }
+  if (fragment === 'verified' || fragment === 'error') {
+    history.replaceState(null,'',location.pathname);
+    let item;
+    try {
+      item = JSON.parse(sessionStorage.getItem(resumeKey));
+      sessionStorage.removeItem(resumeKey);
+    } catch { /* Select the project again if storage is unavailable. */ }
+    if (fragment === 'verified' && state.deleteUntil && item) return resumeDeletion(item);
+    return refresh(fragment === 'error' ? '未完成验证，请在同一浏览器重试。' : '已验证，请重新选择项目。');
+  }
   await refresh();
 }
 
+$('verifyGithub').onclick = () => run(async () => {
+  verify.close();
+  try { sessionStorage.setItem(resumeKey,JSON.stringify(requested)); } catch { /* Optional. */ }
+  await connect(true);
+});
+$('cancelVerify').onclick = () => verify.close();
+verify.onclose = () => { $('verifyCode').value = ''; $('verifyFile').value = ''; };
+
+async function validateCloud(code) {
+  verify.close();
+  await api('verifyCloud',{code:code.trim()});
+  showTrust(await api('status'));
+  await resumeDeletion(requested);
+}
+$('verifyCloud').onsubmit = e => {
+  e.preventDefault();
+  run(() => validateCloud($('verifyCode').value));
+};
+$('verifyFile').onchange = () => run(async () => {
+  const file = $('verifyFile').files[0];
+  if (!file) return;
+  if (file.size > 512) { verify.close(); throw Error('请选择管理码 TXT。'); }
+  await validateCloud(await file.text());
+});
+$('forget').onclick = () => run(async () => {
+  await api('forgetDeletion');
+  showTrust(await api('status'));
+  note('已取消删除信任，下次删除需重新验证。');
+});
+$('logoutAll').onclick = () => run(async () => {
+  if (!window.confirm('退出所有设备？包括当前设备，之后需要重新登录。')) return;
+  await api('logoutAll');
+  location.replace('./');
+});
 $('connect').onclick = () => run(connect);
 $('file').onchange = () => run(async () => {
   const file = $('file').files[0];
@@ -223,5 +305,13 @@ $('refresh').onclick = () => run(() => refresh());
 for (const btn of document.querySelectorAll('nav button')) {
   btn.onclick = () => run(async () => {page=btn.dataset.page; await refresh();});
 }
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !role || busy) return;
+  try {
+    const state = await api('status');
+    if (state.role !== role) location.reload();
+    else showTrust(state);
+  } catch { /* All operations are checked again by the server. */ }
+});
 window.onpageshow = e => { if (e.persisted) location.reload(); };
 run(init);
