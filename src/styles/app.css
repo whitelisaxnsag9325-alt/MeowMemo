@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MeowMemo Personal Project Hub v1.0.1.0 — Responsive Layout & Components
+   MeowMemo Personal Project Hub v1.0.1.1 — Responsive Layout & Components
    Clean Apple HIG Studio Shelf · 120fps GPU Motion · Mobile & Desktop
    ========================================================================== */
 
@@ -2085,3 +2085,76 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* Project discovery lives inside each platform card. */
+.platforms-grid { align-items: start; }
+.platform-overview-card { min-width: 0; }
+.discovery {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 10px;
+  font-size: .9rem;
+}
+.discover-line, .pair-form, .discovery summary, .discover-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.discover-line { flex-wrap: wrap; min-height: 40px; }
+.discovery p, .discover-item span {
+  font-size: .83rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.discovery p:empty { display: none; }
+.discover-link, .discovery summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  min-height: 40px;
+  font-size: .86rem;
+  padding: 0;
+}
+.discover-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  justify-self: start;
+}
+.discover-link.muted { color: var(--ink-secondary); font-weight: 500; }
+.discovery p[role="alert"], .discover-link.danger { color: var(--signal-danger); }
+.discovery summary::-webkit-details-marker { display: none; }
+.discover-list > summary {
+  background: var(--accent-soft);
+  border-radius: 12px;
+  padding: 0 12px;
+  min-height: 44px;
+}
+.discover-list[open] > summary svg { transform: rotate(180deg); }
+.discover-list > .btn-prominent { width: 100%; margin-top: 12px; }
+.discover-item { padding: 12px 0 8px; border-bottom: 1px solid var(--border-subtle); }
+.discover-item a { display: block; overflow-wrap: anywhere; text-decoration: none; color: var(--ink-primary); }
+.discover-item span { display: block; margin-top: 4px; }
+.pair-form input { min-width: 0; flex: 1; font-size: 16px; }
+.discover-notice {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  font-size: .9rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 46px;
+  width: 100%;
+  margin: 0 0 14px;
+}
+.discover-notice span { flex-shrink: 0; }
+.discover-list { scroll-margin-block: 20px 114px; }

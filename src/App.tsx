@@ -45,6 +45,9 @@ import { SettingsAboutSheet } from './components/SettingsAboutSheet';
 import { UndoToast } from './components/Overlays';
 import { getPlatformVars, PlatformIcon } from './components/icons/PlatformIcons';
 
+import { useDiscovery } from './utils/useDiscovery';
+import { Candidate, missing } from './utils/discovery';
+
 const ACTIVE_VIEW_KEY = 'meowvault_active_view_v1';
 const VALID_VIEWS: NavView[] = ['all', 'platforms', 'starred'];
 
@@ -72,6 +75,7 @@ export default function App() {
   const initial = useMemo(() => loadVaultData(), []);
 
   const [projects, setProjects] = useState<ProjectItem[]>(initial.projects);
+  const discovery = useDiscovery(projects);
   const [customPlatforms, setCustomPlatforms] = useState<PlatformMeta[]>(
     initial.customPlatforms
   );
@@ -621,7 +625,13 @@ export default function App() {
       const existingIds = new Set(projects.map((p) => p.id));
       const existingUrls = new Set(projects.map((p) => p.url.toLowerCase()));
       const incomingProjects = parsed.projects.filter(
-        (p) => !existingIds.has(p.id) && !existingUrls.has(p.url.toLowerCase())
+        (p) => {
+          const url = p.url.toLowerCase();
+          if (existingIds.has(p.id) || existingUrls.has(url)) return false;
+          existingIds.add(p.id);
+          existingUrls.add(url);
+          return true;
+        }
       );
 
       const existingPlatformIds = new Set(customPlatforms.map((p) => p.id));
@@ -643,6 +653,18 @@ export default function App() {
     },
     [projects, customPlatforms, pushUndoSnapshot]
   );
+
+  const handleCollect = (items: Candidate[]) => {
+    const additions = missing(items, projectsRef.current);
+    if (!additions.length) return showToast('这些项目已在项目库中');
+    const now = Date.now();
+    const rows = additions.map((item): ProjectItem => ({
+      ...item, id: generateId('prj'), starred: false, visitCount: 0, createdAt: now, updatedAt: now,
+    }));
+    pushUndoSnapshot('收录项目');
+    setProjects((prev) => [...rows, ...prev]);
+    showToast(`已收录 ${rows.length} 个项目`, true);
+  };
 
   const handleSelectView = useCallback((view: NavView, platformId: string | null = null) => {
     setActiveView(view);
@@ -876,6 +898,8 @@ export default function App() {
             <div className="vault-content-inner">
               {activeView === 'platforms' ? (
                 <PlatformsOverview
+                  discovery={discovery}
+                  onCollect={handleCollect}
                   platforms={BUILTIN_PLATFORMS}
                   projects={projects}
                   onOpenPlatform={(pltId) => {
@@ -957,6 +981,23 @@ export default function App() {
                         <span>自定义平台</span>
                       </button>
                     </div>
+                  )}
+
+                  {activeView === 'all' && !selectedPlatformId && !searchQuery && discovery.count > 0 && (
+                    <button type="button" className="discover-notice"
+                      onClick={() => {
+                        handleSelectView('platforms');
+                        requestAnimationFrame(() => {
+                          const first = document.querySelector<HTMLDetailsElement>('.discover-list');
+                          if (first) {
+                            first.open = true;
+                            first.scrollIntoView({ block: 'start' });
+                          }
+                        });
+                      }}>
+                      发现 {discovery.count} 个新项目
+                      <span>前往收录 →</span>
+                    </button>
                   )}
 
                   {/* Project Cards or Clean Empty State */}

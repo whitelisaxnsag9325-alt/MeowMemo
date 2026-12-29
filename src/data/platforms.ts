@@ -12,7 +12,7 @@ export const BUILTIN_PLATFORMS: PlatformMeta[] = [
   {
     id: 'github',
     name: 'GitHub',
-    description: '代码仓库、Releases 与 GitHub Pages',
+    description: '公开仓库的 GitHub Pages 站点',
     iconKey: 'github',
     accentLight: '#1F2328',
     accentDark: '#E6EDF3',
@@ -22,7 +22,7 @@ export const BUILTIN_PLATFORMS: PlatformMeta[] = [
   {
     id: 'tencent',
     name: '腾讯云',
-    description: '云服务器、CloudBase、COS 与 EdgeOne',
+    description: '云服务器上已发布的网页和应用',
     iconKey: 'tencent',
     accentLight: '#0052D9',
     accentDark: '#529BFF',

@@ -3,7 +3,13 @@ import { ArrowRight, Plus, SlidersHorizontal } from 'lucide-react';
 import { PlatformMeta, ProjectItem } from '../types/project';
 import { getPlatformVars, PlatformIcon } from './icons/PlatformIcons';
 
+import { Discovery } from '../utils/useDiscovery';
+import { Candidate } from '../utils/discovery';
+import { DiscoveryPanel } from './DiscoveryPanel';
+
 interface PlatformsOverviewProps {
+  discovery: Discovery;
+  onCollect: (items: Candidate[]) => void;
   platforms: PlatformMeta[];
   projects: ProjectItem[];
   onOpenPlatform: (platformId: string) => void;
@@ -13,6 +19,8 @@ interface PlatformsOverviewProps {
 
 export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
   ({
+    discovery,
+    onCollect,
     platforms,
     projects,
     onOpenPlatform,
@@ -25,7 +33,7 @@ export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
           <div>
             <h2 className="overview-heading">按平台浏览</h2>
             <p className="overview-subtext">
-              选择 GitHub 或腾讯云，查看项目或添加网址。
+              每 5 分钟自动检查，收录前可预览。
             </p>
           </div>
           <button
@@ -109,6 +117,9 @@ export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
                     <span>添加</span>
                   </button>
                 </div>
+                {(platform.id === 'github' || platform.id === 'tencent') && (
+                  <DiscoveryPanel source={platform.id} discovery={discovery} onCollect={onCollect} />
+                )}
               </section>
             );
           })}
