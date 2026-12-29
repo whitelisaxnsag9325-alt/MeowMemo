@@ -29,7 +29,9 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-      - name: Prepare public Pages inventory
+      - name: Test public project discovery
+        run: node --experimental-strip-types --test scripts/*.test.mjs
+      - name: Prepare public Pages and installer inventory
         id: catalog
         env:
           GH_TOKEN: ${{ github.token }}

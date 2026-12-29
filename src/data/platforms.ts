@@ -12,7 +12,7 @@ export const BUILTIN_PLATFORMS: PlatformMeta[] = [
   {
     id: 'github',
     name: 'GitHub',
-    description: '公开仓库的 GitHub Pages 站点',
+    description: 'Pages 站点和正式版安装包',
     iconKey: 'github',
     accentLight: '#1F2328',
     accentDark: '#E6EDF3',

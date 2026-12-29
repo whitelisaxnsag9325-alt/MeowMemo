@@ -7,6 +7,28 @@ export type Candidate = Pick<ProjectItem, 'name' | 'url' | 'tags' | 'description
 export const githubOwner = location.hostname.match(/^([a-z\d-]+)\.github\.io$/i)?.[1]
   ?? 'whitelisaxnsag9325-alt';
 
+function packagePlatform(asset: string) {
+  if (/[\\/\x00-\x1f]/.test(asset)) return;
+  if (/\.(exe|msi|msix)$/i.test(asset)) return 'Windows';
+  if (/\.apk$/i.test(asset)) return 'Android';
+  if (/\.(dmg|pkg)$/i.test(asset)) return 'macOS';
+  if (/\.(deb|rpm|appimage)$/i.test(asset)) return 'Linux';
+}
+
+export function installerReleaseUrl(raw: string): string | undefined {
+  try {
+    const url = new URL(raw);
+    if (url.origin !== 'https://github.com' || url.username || url.password) return;
+    const match = /^\/([\w-]+\/[\w.-]+)\/releases\/(latest\/download|download\/([^/]+))\/([^/]+)$/i.exec(url.pathname);
+    if (!match || !packagePlatform(decodeURIComponent(match[4]))) return;
+    return 'https://github.com/' + match[1] + '/releases/' + (match[3] ? 'tag/' + match[3] : 'latest');
+  } catch { return; }
+}
+
+export function isInstallerUrl(raw: string) {
+  return Boolean(installerReleaseUrl(raw));
+}
+
 export function siteKey(raw: string) {
   try {
     const url = new URL(raw);
@@ -28,7 +50,8 @@ export function missing(items: Candidate[], projects: ProjectItem[]) {
   }
   return items.filter((item) => {
     const key = siteKey(item.url);
-    if (seen.has(key) || (item.secondaryLink && seen.has(siteKey(item.secondaryLink.url)))) return false;
+    // Different platforms share a release page. Only the actual download identifies a package.
+    if (seen.has(key) || (item.secondaryLink && !isInstallerUrl(item.url) && seen.has(siteKey(item.secondaryLink.url)))) return false;
     seen.add(key);
     return true;
   });
@@ -54,6 +77,7 @@ async function request(url: string, signal: AbortSignal, token?: string) {
 const known: Record<string, [string, string]> = {
   meowmemo: ['MeowMemo · 个人项目库', '发现和整理项目网址，支持标签、星标与离线备份。'],
   myweb: ['米米记账 · MimiNote', '记录日常收支，按周分配预算，支持离线记账。'],
+  sunyuheng: ['疯狂的兔子 · 桌宠介绍', '查看 Windows 桌宠的功能介绍、安装方法和使用说明。'],
   gaoshu: ['高数上 · 随手练', '导入题库，手写演算、标记疑问和查看练习进度。'],
   dongzhi: ['冬至大如年 · 雪夜雾窗', '在雪夜里擦开玻璃上的雾气，读一封冬至祝福。'],
   'fengbao-christmas': ['逢宝的圣诞记忆树', '点开星河中的照片，浏览圣诞相册。'],
@@ -62,7 +86,8 @@ const known: Record<string, [string, string]> = {
 export const GITHUB_INTERVAL = 40_000;
 export const CLOUD_INTERVAL = 20_000;
 type PublicRepo = { name: string; description: string };
-type Catalog = { owner: string; checked: number; repos: PublicRepo[] };
+type Installer = { repo: string; asset: string; title: string; tag: string };
+type Catalog = { owner: string; checked: number; repos: PublicRepo[]; installers?: Installer[]; installersChecked?: number };
 const cacheKey = 'meowmemo_pages_' + githubOwner;
 const cooldownKey = cacheKey + '_until';
 let nextTry = 0;
@@ -101,8 +126,25 @@ function backOff(response: Response) {
 function validate(data: Catalog): Catalog {
   if (!data || data.owner !== githubOwner || !Number.isFinite(data.checked) ||
       !Array.isArray(data.repos) || !data.repos.every((r) => r && typeof r.name === 'string' &&
-        /^[\w.-]+$/.test(r.name) && typeof r.description === 'string')) throw new Error();
+        /^(?!\.{1,2}$)[\w.-]+$/.test(r.name) && typeof r.description === 'string')) throw new Error();
+  if (data.installers !== undefined && (!Array.isArray(data.installers) || !data.installers.every((i) =>
+    i && typeof i.repo === 'string' && /^(?!\.{1,2}$)[\w.-]+$/.test(i.repo) &&
+    typeof i.title === 'string' && typeof i.tag === 'string' && typeof i.asset === 'string' &&
+    packagePlatform(i.asset)))) throw new Error();
   return data;
+}
+
+function packageItem({ repo, asset, title }: Installer): Candidate {
+  const platform = packagePlatform(asset)!;
+  const latest = 'https://github.com/' + githubOwner + '/' + repo + '/releases/latest';
+  // Store the stable asset URL. A saved card must not display a version that will go stale.
+  return {
+    name: (title || repo).slice(0, 52) + ' · ' + platform + ' 安装包',
+    platformId: 'github', url: latest + '/download/' + encodeURIComponent(asset),
+    description: '下载最新正式版，或在「版本」中查看更新说明。',
+    tags: ['安装包', platform],
+    secondaryLink: {label: '版本', url: latest},
+  };
 }
 
 function result(catalog: Catalog, origin: string, retryMs = GITHUB_INTERVAL, slow = false) {
@@ -117,7 +159,7 @@ function result(catalog: Catalog, origin: string, retryMs = GITHUB_INTERVAL, slo
       secondaryLink: {label: 'GitHub 仓库', url: 'https://github.com/' + githubOwner + '/' + name},
     };
   });
-  return { items, origin, checked: catalog.checked, retryMs, slow };
+  return { items: [...(catalog.installers ?? []).map(packageItem), ...items], origin, checked: catalog.checked, retryMs, slow };
 }
 
 function remember(data: Catalog) {
@@ -156,8 +198,7 @@ export function pairInfo(code: string) {
   return { host: match[1], token: match[2] };
 }
 
-async function pages(signal: AbortSignal, code: string) {
-  const saved = readCache();
+async function queryPages(signal: AbortSignal, code: string, saved?: Catalog) {
   let retryMs = GITHUB_INTERVAL;
   if (code || Date.now() >= cooldown()) {
     const direct = new AbortController();
@@ -173,15 +214,13 @@ async function pages(signal: AbortSignal, code: string) {
         if (Number.isFinite(data.retryMs)) retryMs = Math.max(1000, Math.min(300_000, data.retryMs));
         if (data.stale || !data.checked) throw new Error();
         const catalog = validate({ owner: data.owner, repos: data.repos, checked: data.checked });
-        remember(catalog);
-        return result(catalog, '', retryMs, Boolean(data.slow));
+        return {catalog, retryMs, slow: Boolean(data.slow)};
       }
       // A browser without pairing shares its clock across reloads and tabs.
       deferUntil(Date.now() + GITHUB_INTERVAL);
       const data = await livePages(direct.signal);
-      remember(data);
       const wait = Math.max(GITHUB_INTERVAL, cooldown() - Date.now());
-      return result(data, '', Math.min(wait, 300_000), wait > GITHUB_INTERVAL);
+      return {catalog: data, retryMs: Math.min(wait, 300_000), slow: wait > GITHUB_INTERVAL};
     } catch {
       if (signal.aborted) throw new Error();
     } finally {
@@ -191,21 +230,48 @@ async function pages(signal: AbortSignal, code: string) {
   } else {
     const wait = cooldown() - Date.now();
     if (saved && Date.now() - saved.checked < GITHUB_INTERVAL && wait <= GITHUB_INTERVAL) {
-      return result(saved, '', Math.max(1000, wait));
+      return {catalog: saved, retryMs: Math.max(1000, wait), slow: false};
     }
     retryMs = Math.min(300_000, Math.max(1000, wait));
   }
+  return {catalog: undefined, retryMs, slow: false};
+}
+
+async function siteCatalog(signal: AbortSignal) {
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  signal.addEventListener('abort', stop);
+  const timer = window.setTimeout(stop, 5000);
   try {
-    const res = await fetch('./github-pages.json', { signal, cache: 'no-store', credentials: 'omit' });
+    const res = await fetch('./github-pages.json', {
+      signal: controller.signal, cache: 'no-cache', credentials: 'omit', redirect: 'error',
+    });
     if (!res.ok) throw new Error();
-    const snapshot = validate(await res.json());
-    if (!saved || saved.checked <= snapshot.checked) {
-      remember(snapshot);
-      return result(snapshot, '站点备用清单', retryMs);
-    }
-  } catch { /* Prefer a previously verified list to an empty result. */ }
-  if (saved) return result(saved, '本机缓存', retryMs);
-  throw new DiscoveryError('暂时无法更新 GitHub 清单，联网后会自动重试。');
+    return validate(await res.json());
+  } catch { return undefined; }
+  finally {
+    window.clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+  }
+}
+
+async function pages(signal: AbortSignal, code: string) {
+  const saved = readCache();
+  const [live, snapshot] = await Promise.all([queryPages(signal, code, saved), siteCatalog(signal)]);
+  if (signal.aborted) throw new Error();
+  const fallback = snapshot && (!saved || snapshot.checked >= saved.checked) ? snapshot : saved;
+  const catalog = live.catalog ?? fallback;
+  if (!catalog) throw new DiscoveryError('暂时无法更新 GitHub 清单，联网后会自动重试。');
+  const origin = live.catalog ? '' : fallback === snapshot ? '站点备用清单' : '本机缓存';
+  // Pages may be seconds old while the most recent release inventory is days old.
+  // An explicit empty inventory withdraws packages. An old or failed response does not.
+  const fresh = snapshot?.installers !== undefined && snapshot.checked >= (saved?.installersChecked ?? 0);
+  const merged = {
+    ...catalog, installers: fresh ? snapshot.installers : saved?.installers,
+    installersChecked: fresh ? snapshot.checked : saved?.installersChecked,
+  };
+  remember(merged);
+  return { ...result(merged, origin, live.retryMs, live.slow), packagesCached: !fresh };
 }
 
 async function cloud(code: string, signal: AbortSignal): Promise<Candidate[]> {

@@ -5,7 +5,7 @@ import { PlatformMeta, ProjectItem } from '../types/project';
 import { getPlatformVars, PlatformIcon } from './icons/PlatformIcons';
 
 import { Discovery } from '../utils/useDiscovery';
-import { Candidate } from '../utils/discovery';
+import { Candidate, installerReleaseUrl } from '../utils/discovery';
 import { DiscoveryPanel } from './DiscoveryPanel';
 
 interface PlatformsOverviewProps {
@@ -85,7 +85,7 @@ export const PlatformsOverview: React.FC<PlatformsOverviewProps> = React.memo(
                     {preview.map((item) => (
                       <a
                         key={item.id}
-                        href={item.url}
+                        href={installerReleaseUrl(item.url) ?? item.url}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="platform-ov-preview-link"

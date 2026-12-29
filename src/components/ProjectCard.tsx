@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import {
   Check,
   Copy,
+  Download,
   ArrowUpRight,
   Link2,
   Pencil,
@@ -10,6 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { PlatformMeta, ProjectItem } from '../types/project';
+import { installerReleaseUrl } from '../utils/discovery';
 import { formatDisplayUrl, formatRelativeDate } from '../utils/storage';
 import { getPlatformVars, PlatformIcon } from './icons/PlatformIcons';
 
@@ -42,6 +44,11 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
     const [justStarred, setJustStarred] = useState(false);
     const [copied, setCopied] = useState(false);
     const displayUrl = formatDisplayUrl(project.url);
+    const releaseUrl = installerReleaseUrl(project.url);
+    const secondary = project.secondaryLink ?? (releaseUrl ? { label: '版本', url: releaseUrl } : undefined);
+    const copyLabel = copied ? '已复制' : releaseUrl ? '复制安装包下载链接' : '复制网址';
+    const displayPath = releaseUrl ? displayUrl.path.split('/').at(-1)
+      : displayUrl.path && displayUrl.path !== '/' ? displayUrl.path : displayUrl.host;
 
     const handleCopy = (e: React.MouseEvent) => {
       e.stopPropagation();
@@ -72,12 +79,12 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
           >
             <PlatformIcon iconKey={platform.iconKey} size={24} />
           </button>
-          <a className="project-identity" href={project.url} title={project.url}
-            target="_blank" rel="noopener noreferrer" onClick={() => onVisit(project)}>
+          <a className="project-identity" href={releaseUrl ?? project.url} title={releaseUrl ? '查看版本' : project.url}
+            target="_blank" rel="noopener noreferrer" onClick={() => onVisit(project, releaseUrl)}>
             <h3 className="project-card-title">{project.name.replaceAll(' · ', '\u00a0· ')}</h3>
             <span className="project-location">
               <span>{platform.name}</span>
-              <span className="project-url-path">{displayUrl.path && displayUrl.path !== '/' ? displayUrl.path : displayUrl.host}</span>
+              <span className="project-url-path">{displayPath}</span>
             </span>
           </a>
 
@@ -146,17 +153,19 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
               href={project.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="card-action-open" aria-label="打开项目"
+              className="card-action-open" aria-label={releaseUrl ? '下载安装包' : '打开项目'}
               onClick={() => onVisit(project)}
             >
-              <span>打开</span><ArrowUpRight size={17} strokeWidth={2} aria-hidden="true" />
+              {releaseUrl
+                ? <><span>下载</span><Download size={17} aria-hidden="true" /></>
+                : <><span>打开</span><ArrowUpRight size={17} aria-hidden="true" /></>}
             </a>
 
             <button
               type="button"
               className={`card-action-secondary ${copied ? 'is-copied' : ''}`}
-              title={copied ? '已复制' : '复制网址'}
-              aria-label={copied ? '已复制' : '复制网址'}
+              title={copyLabel}
+              aria-label={copyLabel}
               onClick={handleCopy}
             >
               {copied ? (
@@ -167,17 +176,17 @@ export const ProjectCard: React.FC<ProjectCardProps> = React.memo(
               <span>{copied ? '已复制' : '复制'}</span>
             </button>
 
-            {project.secondaryLink && (
+            {secondary && (
               <a
-                href={project.secondaryLink.url}
+                href={secondary.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="card-action-secondary"
-                title={project.secondaryLink.url} aria-label={project.secondaryLink.label}
-                onClick={() => onVisit(project, project.secondaryLink?.url)}
+                title={secondary.url} aria-label={secondary.label}
+                onClick={() => onVisit(project, secondary.url)}
               >
                 <Link2 size={17} strokeWidth={1.9} aria-hidden="true" />
-                <span>{project.secondaryLink.label === 'GitHub 仓库' ? '仓库' : project.secondaryLink.label}</span>
+                <span>{secondary.label === 'GitHub 仓库' ? '仓库' : secondary.label}</span>
               </a>
             )}
             <OnlineManager platform={project.platformId} project={project} />

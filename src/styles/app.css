@@ -1943,7 +1943,7 @@ a {
 .discover-list[open] > summary svg { transform: rotate(180deg); }
 .discover-list > .btn-prominent { width: 100%; margin-top: 12px; }
 .discover-item { padding: 12px 0 8px; border-bottom: 1px solid var(--border-subtle); }
-.discover-item a { display: block; overflow-wrap: anywhere; text-decoration: none; color: var(--ink-primary); }
+.discover-item > a { display: block; overflow-wrap: anywhere; text-decoration: none; color: var(--ink-primary); }
 .discover-item span { display: block; margin-top: 4px; }
 .pair-form input { min-width: 0; flex: 1; font-size: 16px; }
 .discover-notice {

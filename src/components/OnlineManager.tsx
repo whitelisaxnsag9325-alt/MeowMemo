@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { ProjectItem } from '../types/project';
-import { githubOwner, pairInfo } from '../utils/discovery';
+import { githubOwner, isInstallerUrl, pairInfo } from '../utils/discovery';
 
 // Pin the destination. A URL imported from an arbitrary backup must never choose the login server.
 const trusted = 'd883577a57a9c02aa6278e5a8817477644c6cbb58628a73956c5ac9883d62c46';
@@ -58,6 +58,7 @@ export function OnlineManager({platform, project}: {platform: string; project?: 
   const {host, remember, appearance, scale} = useContext(Management);
   const [error, setError] = useState(false);
   if (platform !== 'github' && platform !== 'tencent') return null;
+  if (project && isInstallerUrl(project.url)) return null;
   if (!host) return project ? null : (
     <details className="discovery">
       <summary>线上项目管理</summary>

@@ -46,7 +46,7 @@ import { getPlatformVars, PlatformIcon } from './components/icons/PlatformIcons'
 
 import { OnlineProvider } from './components/OnlineManager';
 import { useDiscovery } from './utils/useDiscovery';
-import { Candidate, missing } from './utils/discovery';
+import { Candidate, isInstallerUrl, missing } from './utils/discovery';
 
 const ACTIVE_VIEW_KEY = 'meowvault_active_view_v1';
 const VALID_VIEWS: NavView[] = ['all', 'platforms', 'starred'];
@@ -519,7 +519,7 @@ export default function App() {
       const ok = await copyTextToClipboard(project.url);
       if (ok) {
         if (settings.soundEnabled) playSoftFeedbackTone('copy');
-        showToast('已复制项目网址');
+        showToast(isInstallerUrl(project.url) ? '已复制安装包下载链接' : '已复制项目网址');
       } else {
         showToast('复制失败，请手动复制网址');
       }

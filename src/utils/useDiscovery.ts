@@ -5,7 +5,7 @@ import { CLOUD_INTERVAL, GITHUB_INTERVAL, cachedPages, Candidate, discover, miss
 const PAIR = 'meowmemo_catalog_pair_v1';
 const IGNORED = 'meowmemo_discovery_ignored_v1';
 const sources: Source[] = ['github', 'tencent'];
-type Feed = { slow: boolean; origin: string; items: Candidate[]; checking: boolean; checked: number; error: string };
+type Feed = { slow: boolean; origin: string; items: Candidate[]; checking: boolean; checked: number; error: string; packagesCached?: boolean };
 const empty: Feed = { slow: false, origin: '', items: [], checking: false, checked: 0, error: '' };
 function read(key: string) {
   try { return localStorage.getItem(key) || ''; } catch { return ''; }
