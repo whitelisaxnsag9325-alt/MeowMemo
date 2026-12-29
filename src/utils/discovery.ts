@@ -42,7 +42,8 @@ async function request(url: string, signal: AbortSignal, token?: string) {
   });
   if (response.status === 401 && token) throw new DiscoveryError('配对码无效，请重新连接。');
   if (!token && [403, 429].includes(response.status)) {
-    throw new DiscoveryError('GitHub 暂时限制了请求，请稍后重试。');
+    backOff(response);
+    throw new Error();
   }
   if (!response.ok) throw new DiscoveryError('暂时无法读取项目，请稍后重试。');
   return response.json();
@@ -57,27 +58,105 @@ const known: Record<string, [string, string]> = {
   'fengbao-christmas': ['逢宝的圣诞记忆树', '点开星河中的照片，浏览圣诞相册。'],
 };
 
-async function pages(signal: AbortSignal): Promise<Candidate[]> {
-  const found: Candidate[] = [];
+type PublicRepo = { name: string; description: string };
+type Catalog = { owner: string; checked: number; repos: PublicRepo[] };
+const cacheKey = 'meowmemo_pages_' + githubOwner;
+const cooldownKey = cacheKey + '_until';
+let nextTry = 0;
+
+function cooldown() {
+  try { return Math.max(nextTry, Number(localStorage.getItem(cooldownKey)) || 0); }
+  catch { return nextTry; }
+}
+
+function backOff(response: Response) {
+  const now = Date.now();
+  const seconds = Number(response.headers.get('retry-after'));
+  const reset = response.headers.get('x-ratelimit-remaining') === '0'
+    ? Number(response.headers.get('x-ratelimit-reset')) * 1000 : 0;
+  nextTry = Math.max(reset || 0, now + (seconds > 0 ? seconds : 300) * 1000);
+  try { localStorage.setItem(cooldownKey, String(nextTry)); } catch { /* session only */ }
+}
+
+function validate(data: Catalog): Catalog {
+  if (!data || data.owner !== githubOwner || !Number.isFinite(data.checked) ||
+      !Array.isArray(data.repos) || !data.repos.every((r) => r && typeof r.name === 'string' &&
+        /^[\w.-]+$/.test(r.name) && typeof r.description === 'string')) throw new Error();
+  return data;
+}
+
+function result(catalog: Catalog, origin: string) {
+  const items = catalog.repos.map(({name, description}): Candidate => {
+    const domain = githubOwner + '.github.io';
+    const path = name.toLowerCase() === domain ? '' : name + '/';
+    const label = Object.hasOwn(known, name.toLowerCase()) ? known[name.toLowerCase()] : undefined;
+    return {
+      name: label?.[0] ?? name, platformId: 'github', url: 'https://' + domain + '/' + path,
+      description: label?.[1] ?? (description || 'GitHub Pages · ' + name).slice(0, 240),
+      tags: ['GitHub Pages'],
+      secondaryLink: {label: 'GitHub 仓库', url: 'https://github.com/' + githubOwner + '/' + name},
+    };
+  });
+  return { items, origin, checked: catalog.checked };
+}
+
+function remember(data: Catalog) {
+  try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch { /* cache is optional */ }
+}
+
+function readCache() {
+  try { return validate(JSON.parse(localStorage.getItem(cacheKey) || 'null')); }
+  catch { return undefined; }
+}
+
+export function cachedPages() {
+  const data = readCache();
+  return data ? result(data, '本机缓存') : undefined;
+}
+
+async function livePages(signal: AbortSignal): Promise<Catalog> {
+  const repos: PublicRepo[] = [];
   for (let page = 1; ; page++) {
-    const repos = await request('https://api.github.com/users/' + githubOwner +
+    const rows = await request('https://api.github.com/users/' + githubOwner +
       '/repos?type=owner&per_page=100&page=' + page, signal);
-    if (!Array.isArray(repos)) throw new Error();
-    for (const repo of repos) {
-      if (!repo.has_pages || repo.private || typeof repo.name !== 'string' ||
-          !/^[\w.-]+$/.test(repo.name) || repo.owner?.login?.toLowerCase() !== githubOwner) continue;
-      const name = repo.name;
-      const domain = githubOwner + '.github.io';
-      const path = name.toLowerCase() === domain ? '' : name + '/';
-      const label = Object.hasOwn(known, name.toLowerCase()) ? known[name.toLowerCase()] : undefined;
-      found.push({
-        name: label?.[0] ?? name, platformId: 'github', url: 'https://' + domain + '/' + path,
-        description: label?.[1] ?? (repo.description || 'GitHub Pages · ' + name).slice(0, 240),
-        tags: ['GitHub Pages'], secondaryLink: {label: 'GitHub 仓库', url: 'https://github.com/' + githubOwner + '/' + name},
-      });
+    if (!Array.isArray(rows)) throw new Error();
+    for (const repo of rows) {
+      if (!repo.has_pages || repo.private || repo.owner?.login?.toLowerCase() !== githubOwner) continue;
+      repos.push({ name: repo.name, description: repo.description || '' });
     }
-    if (repos.length < 100) return found;
+    if (rows.length < 100) return validate({ owner: githubOwner, repos, checked: Date.now() });
   }
+}
+
+async function pages(signal: AbortSignal) {
+  if (Date.now() >= cooldown()) {
+    const direct = new AbortController();
+    const stop = () => direct.abort();
+    signal.addEventListener('abort', stop);
+    const timer = window.setTimeout(stop, 5500);
+    try {
+      const data = await livePages(direct.signal);
+      remember(data);
+      return result(data, '');
+    } catch {
+      if (signal.aborted) throw new Error();
+    } finally {
+      window.clearTimeout(timer);
+      signal.removeEventListener('abort', stop);
+    }
+  }
+  const saved = readCache();
+  try {
+    const res = await fetch('./github-pages.json', { signal, cache: 'no-store', credentials: 'omit' });
+    if (!res.ok) throw new Error();
+    const snapshot = validate(await res.json());
+    if (!saved || saved.checked <= snapshot.checked) {
+      remember(snapshot);
+      return result(snapshot, '站点备用清单');
+    }
+  } catch { /* Prefer a previously verified list to an empty result. */ }
+  if (saved) return result(saved, '本机缓存');
+  throw new DiscoveryError('暂时无法更新 GitHub 清单，联网后会自动重试。');
 }
 
 async function cloud(code: string, signal: AbortSignal): Promise<Candidate[]> {
@@ -107,7 +186,8 @@ async function cloud(code: string, signal: AbortSignal): Promise<Candidate[]> {
 export async function discover(source: Source, code: string, controller: AbortController) {
   const timer = window.setTimeout(() => controller.abort(), 15_000);
   try {
-    return source === 'github' ? await pages(controller.signal) : await cloud(code, controller.signal);
+    if (source === 'github') return await pages(controller.signal);
+    return { items: await cloud(code, controller.signal), origin: '', checked: Date.now() };
   } catch (error) {
     if (error instanceof DiscoveryError) throw error;
     throw new Error(navigator.onLine ? '检查失败，请确认网络后重试。' : '当前离线，联网后将重试。');

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProjectItem } from '../types/project';
-import { Candidate, discover, missing, siteKey, Source } from './discovery';
+import { cachedPages, Candidate, discover, missing, siteKey, Source } from './discovery';
 
 const PAIR = 'meowmemo_catalog_pair_v1';
 const IGNORED = 'meowmemo_discovery_ignored_v1';
 const sources: Source[] = ['github', 'tencent'];
-type Feed = { items: Candidate[]; checking: boolean; checked: number; error: string };
-const empty: Feed = { items: [], checking: false, checked: 0, error: '' };
+type Feed = { origin: string; items: Candidate[]; checking: boolean; checked: number; error: string };
+const empty: Feed = { origin: '', items: [], checking: false, checked: 0, error: '' };
 function read(key: string) {
   try { return localStorage.getItem(key) || ''; } catch { return ''; }
 }
@@ -18,7 +18,9 @@ function readIgnored(): string[] {
 }
 
 export function useDiscovery(projects: ProjectItem[]) {
-  const [feeds, setFeeds] = useState<Record<Source, Feed>>({ github: empty, tencent: empty });
+  const [feeds, setFeeds] = useState<Record<Source, Feed>>(() => ({
+    github: { ...empty, ...cachedPages() }, tencent: empty,
+  }));
   const [paired, setPaired] = useState(() => Boolean(read(PAIR)));
   const [ignored, setIgnored] = useState(readIgnored);
   const active = useRef<Partial<Record<Source, AbortController>>>({});
@@ -36,14 +38,14 @@ export function useDiscovery(projects: ProjectItem[]) {
     }));
     update({checking: true, error: ''});
     try {
-      const items = await discover(source, code, controller);
+      const feed = await discover(source, code, controller);
       if (active.current[source] !== controller) return;
       if (pairing !== undefined) {
         try { localStorage.setItem(PAIR, code); }
         catch { throw new Error('无法保存配对，请允许本机存储。'); }
         setPaired(true);
       }
-      update({ items, checked: Date.now(), checking: false, error: '' });
+      update({ ...feed, checking: false, error: '' });
     } catch (error) {
       if (active.current[source] === controller) {
         update({checking: false, error: (error as Error).message});

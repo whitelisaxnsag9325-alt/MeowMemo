@@ -53,12 +53,15 @@ function PairCloud({ discovery }: Pick<Props, 'discovery'>) {
 }
 
 export function DiscoveryPanel({source, discovery, onCollect}: Props) {
-  const {pending, hidden, checking, checked, error, items} = discovery.bySource[source];
+  const {pending, hidden, checking, checked, error, items, origin} = discovery.bySource[source];
   const [confirming, setConfirming] = useState(false);
   if (source === 'tencent' && !discovery.paired) return <PairCloud discovery={discovery} />;
   const label = source === 'github' ? 'GitHub Pages' : '腾讯云';
   const time = checked ? new Date(checked).toLocaleTimeString('zh-CN',
     { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  const stamp = origin ? new Date(checked).toLocaleDateString('zh-CN', {
+    month: 'numeric', day: 'numeric',
+  }) + ' ' + time : '';
   return (
     <div className="discovery">
       <div className="discover-line">
@@ -69,9 +72,10 @@ export function DiscoveryPanel({source, discovery, onCollect}: Props) {
         </button>
       </div>
       <p aria-live="polite" className="discover-status">
-        {checked ? <>{time} 检查 · 共 {items.length} 项 · {pending.length ? pending.length + ' 项待收录' : '暂无新项目'}</>
+        {checked ? <>{origin ? origin + ' · ' + stamp : time + ' 检查'} · 共 {items.length} 项 · {pending.length ? pending.length + ' 项待收录' : '暂无新项目'}</>
           : checking ? '正在读取项目清单…' : !navigator.onLine ? '当前离线，联网后将重试。' : null}
       </p>
+      {origin && <p>显示上次获取的公开项目，稍后自动检查更新。</p>}
       {error && <p role="alert">{error}</p>}
       {pending.length > 0 && (
         <details className="discover-list">
